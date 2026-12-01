@@ -14,6 +14,8 @@ All CDS start with ATG, have no internal stop and end with a stop codon.
 Samples (files written next to this script):
   good       full gene/mRNA/exon/CDS model
   gz         as good, different genome, FASTA and GFF gzip-compressed
+  gz_multi.gff3.gz  the gz GFF written as a multi-member gzip, one member per gene (as bgzip /
+             BGZF writes it); AGAT 1.6.1 reads only the first member of such a file
   bad_seqid  GFF names a seqid (chrX) that is absent from the FASTA
   dupA/dupB  byte-identical FASTA and GFF, different file names
   cds_only   GFF has CDS lines only (no gene/mRNA parents; segments of one CDS share an ID);
@@ -120,14 +122,22 @@ def gff_text(prefix="", rename=None, cds_only=False, cds_phase="0"):
     return "".join(lines)
 
 
+def gzip_member(data):
+    buf = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as fh:
+        fh.write(data)
+    return buf.getvalue()
+
+
 def write(name, text, gz=False):
+    """gz=True: one gzip member; gz=<list of str>: one gzip member per chunk (multi-member)."""
     path = os.path.join(HERE, name)
     data = text.encode()
-    if gz:
-        buf = io.BytesIO()
-        with gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as fh:
-            fh.write(data)
-        data = buf.getvalue()
+    if isinstance(gz, list):
+        assert "".join(gz) == text
+        data = b"".join(gzip_member(chunk.encode()) for chunk in gz)
+    elif gz:
+        data = gzip_member(data)
     with open(path, "wb") as fh:
         fh.write(data)
 
@@ -144,6 +154,11 @@ def main():
     write("good.gff3", gff_text("good_"))
     write("gz.fa.gz", genome_fasta(genomes["gz"]), gz=True)
     write("gz.gff3.gz", gff_text("gz_"), gz=True)
+    gz_gff = gff_text("gz_")
+    starts = [i for i, line in enumerate(gz_gff.splitlines(True)) if "\tgene\t" in line]
+    lines = gz_gff.splitlines(True)
+    bounds = [0] + starts[1:] + [len(lines)]
+    write("gz_multi.gff3.gz", gz_gff, gz=["".join(lines[a:b]) for a, b in zip(bounds, bounds[1:])])
     write("bad_seqid.fa", genome_fasta(genomes["bad_seqid"]))
     write("bad_seqid.gff3", gff_text("bad_", rename={"chr2": "chrX"}))
     for d in ("dupA", "dupB"):

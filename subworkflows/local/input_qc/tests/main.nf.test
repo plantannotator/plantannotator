@@ -35,6 +35,29 @@ nextflow_workflow {
         }
     }
 
+    test("multi-member (bgzip/BGZF) gz GFF is read completely, not only its first member") {
+        when {
+            workflow {
+                """
+                def fix = '${projectDir}/tests/fixtures/pipeline'
+                input[0] = channel.of(
+                    [ [ id:'gz_multi' ], file(fix + '/gz.fa.gz'), file(fix + '/gz_multi.gff3.gz'), [] ]
+                )
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            def pass = workflow.out.pass
+            assert pass.collect { it[0].id } == ['gz_multi']
+            // 3 genes, one per gzip member; AGAT 1.6.1 reading the .gz itself keeps only g1
+            def genes = new File(pass[0][2].toString()).readLines()
+                .findAll { l -> l.split('\t').size() > 2 && l.split('\t')[2] == 'gene' }
+                .collect { l -> (l =~ /ID=([^;]+)/)[0][1] }
+            assert genes.sort() == ['gz_g1', 'gz_g2', 'gz_g3']
+        }
+    }
+
     test("structural FAIL and duplicates are kept out of pass but reported in status") {
         when {
             workflow {

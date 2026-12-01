@@ -2,13 +2,14 @@
 // INPUT_QC: structural input gate.
 //   MD5_INPUTS -> collect -> CHECK_DUPLICATES  } combine per id (worst status) -> branch
 //   CHECK_INPUT_RAW                            }
-//   pass -> GUNZIP_FASTA (gz only) -> AGAT_CONVERTSPGXF2GXF -> AGAT_SPSTATISTICS, GFASTATS
+//   pass -> GUNZIP_FASTA, GUNZIP_GFF (gz only) -> AGAT_CONVERTSPGXF2GXF -> AGAT_SPSTATISTICS, GFASTATS
 // A sample whose raw check or duplicate check is FAIL is dropped here; nothing downstream sees it.
 //
 include { MD5_INPUTS            } from '../../../modules/local/md5_inputs/main'
 include { CHECK_DUPLICATES      } from '../../../modules/local/check_duplicates/main'
 include { CHECK_INPUT_RAW       } from '../../../modules/local/check_input_raw/main'
 include { GUNZIP_FASTA          } from '../../../modules/local/gunzip_fasta/main'
+include { GUNZIP_GFF            } from '../../../modules/local/gunzip_gff/main'
 include { AGAT_CONVERTSPGXF2GXF } from '../../../modules/nf-core/agat/convertspgxf2gxf/main'
 include { AGAT_SPSTATISTICS     } from '../../../modules/nf-core/agat/spstatistics/main'
 include { GFASTATS              } from '../../../modules/nf-core/gfastats/main'
@@ -81,7 +82,18 @@ workflow INPUT_QC {
     // Always normalize the GFF (adds missing gene/mRNA parents, e.g. CDS-only models).
     // Per-sample processes from here on use errorStrategy 'ignore' (conf/modules.config): a sample
     // whose task crashes drops out of the joins below and FINAL_STATUS reports it (missing:<stage>).
-    AGAT_CONVERTSPGXF2GXF(ch_pass_raw.map { meta, _fasta, gff, _protein -> [ meta, gff ] })
+    // AGAT 1.6.1 reads only the first member of a multi-member gz (bgzip/BGZF) and exits 0 with
+    // a truncated GFF: decompress every gz GFF first so AGAT always reads plain text.
+    def ch_gff = ch_pass_raw
+        .map { meta, _fasta, gff, _protein -> [ meta, gff ] }
+        .branch { _meta, gff ->
+            gz: isGzipped(gff)
+            plain: true
+        }
+    GUNZIP_GFF(ch_gff.gz)
+    ch_versions = ch_versions.mix(GUNZIP_GFF.out.versions.first())
+
+    AGAT_CONVERTSPGXF2GXF(ch_gff.plain.mix(GUNZIP_GFF.out.gff))
 
     def ch_pass = ch_pass_raw
         .map { meta, _fasta, _gff, protein -> [ meta.id, meta, protein ] }
