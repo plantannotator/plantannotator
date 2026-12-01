@@ -35,7 +35,16 @@ genome_B,genome_B.fasta,genome_B.gff3,
 | `gff`     | Required. Gene annotation (`.gff`, `.gff3`; may be gzipped).                                           |
 | `protein` | Optional. Protein FASTA (`.fa`, `.faa`, `.fasta`, `.pep`; may be gzipped). Leave empty if not given.   |
 
-Relative paths are resolved against the location of the samplesheet.
+Relative paths are resolved against the directory you launch Nextflow from (the launch
+directory), not against the location of the samplesheet. Absolute paths are the safest choice.
+
+Author protein ids (`protein` column) are matched to the GFF3 transcript or gene they belong to.
+Besides the GFF3 `ID`, the match uses the `Name`, `transcript_id`, `gene_id` and `Alias` attributes
+and the CDS `protein_id` (NCBI RefSeq `XP_…` proteins), ignores source prefixes such as
+`transcript:`, `gene:` (Ensembl Plants) and `rna-`, `cds-` (NCBI), and accepts common suffixes
+such as `.p` (Phytozome), `.p1`, `-PA` and `.1`. If fewer than `--qc_min_protein_map` (default
+90%) of the author proteins match, the sample FAILs: the protein file probably belongs to another
+annotation.
 
 An [example samplesheet](../assets/samplesheet.csv) has been provided with the pipeline.
 

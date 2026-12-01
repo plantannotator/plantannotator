@@ -3,7 +3,10 @@
 Small, real plant data for `-profile test` and `tests/default.nf.test`. It covers
 *Arabidopsis thaliana* TAIR10 chromosome 4, bases 1 to 1,500,000, with its Araport11 gene models
 and their proteins. It is used as the `protein` column, so the author-protein path is exercised.
-Everything runs offline, including BUSCO and compleasm (see `busco_lineages/` below).
+BUSCO and compleasm use the committed lineage in `busco_lineages/` (below), so nothing is downloaded.
+The run is fully offline only under docker, where compleasm runs with `--network none`; under
+singularity or conda compleasm 0.2.9 still tries to reach busco-data.ezlab.org and, without network
+access, waits for a connection timeout (about 2 minutes per task) before it continues.
 
 | file | content |
 |---|---|

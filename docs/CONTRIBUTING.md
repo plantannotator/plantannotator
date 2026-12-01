@@ -56,7 +56,11 @@ NXF_VER=25.10.4 nf-test test tests/default.nf.test --profile test,docker   # or 
 ```
 
 `tests/default.nf.test` loads `conf/test.config` itself, so it also runs under a plain
-`--profile docker`. Everything runs offline: BUSCO and compleasm use committed lineage subsets.
+`--profile docker`. BUSCO and compleasm use committed lineage subsets, so the tests need no
+download. Only under docker are they fully offline: there compleasm runs with `--network none`.
+Under singularity or conda, compleasm 0.2.9 still tries to reach busco-data.ezlab.org; without
+network access each compleasm task waits for a connection timeout (about 2 minutes) and then
+continues.
 
 If you have added new functionality, ensure you update the test assertions in the `.nf.test` files in the `tests/` directory.
 Update the snapshots by adding `--update-snapshot` to the command above.
