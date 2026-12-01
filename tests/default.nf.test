@@ -43,6 +43,8 @@ nextflow_pipeline {
                 { assert countSeqs("${seqDir}/test_genome.protein.longest.faa") == codingGenes.size() },
                 { assert post.status == 'PASS' },
                 { assert postCheck('author_protein_map_rate').value == 1.0 },
+                { assert postCheck('transcript_count_preserved').status == 'PASS' },
+                { assert postCheck('transcript_count_preserved').value == 1.0 },
                 { assert path("${params.outdir}/pipeline_info/sample_status.tsv").readLines()[1].startsWith('test_genome\t') },
                 { assert snapshot(
                     // pipeline versions.yml file for multiqc from which Nextflow version is removed because we test pipelines on multiple Nextflow versions

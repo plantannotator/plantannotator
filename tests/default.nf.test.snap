@@ -128,10 +128,10 @@
                 "test_genome.gfastats.txt:md5,c3bcc699f456fa09e745ceaa096e5979",
                 "test_genome.md5.tsv:md5,7e9057927cc8cddd59b8d6d0b3bcf067",
                 "test_genome.metrics_check.json:md5,d9bba097042903cd2c5b13aa98baa49e",
-                "test_genome.post_check.json:md5,08be57de29bf51e876aa3cddb6dac15d",
+                "test_genome.post_check.json:md5,e75879b81fb2c819e47c8084401f453a",
                 "test_genome.protein.author.clean_report.json:md5,5d86abc0a7ce8a839312f5c109a47eb0",
                 "test_genome.protein.longest.clean_report.json:md5,99ff137129ae50302750d5eae500b45d",
-                "test_genome.raw_check.json:md5,08444cc093ca3ea6abaa060d1376d95a",
+                "test_genome.raw_check.json:md5,7e10959ee17ea4e233aa9a0fc695a04d",
                 "test_genome.tidk.svg:md5,9e9c148990cf138b1d9d31e951b41f09",
                 "test_genome.tidk.tsv:md5,f12351fa672242d9e7f8af009f75d4a1",
                 "test_genome.cds.fna:md5,a68d08467d651e79982ee79f9e636e15",
@@ -139,7 +139,7 @@
                 "test_genome.protein.longest.faa:md5,9c6f0395735aa867458c21c69d9e958a"
             ]
         ],
-        "timestamp": "2026-12-02T03:08:20.464626109",
+        "timestamp": "2026-12-02T06:36:49.883785932",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "25.10.4"
