@@ -274,3 +274,21 @@ def test_metrics_stage_ordered_after_post(tmp_path):
             ("a.post.json", stage("a", "post", "WARN", [("p", "WARN")])), ("duplicates.json", dups(a="PASS"))]
     p, rows = summarize(tmp_path, ["a"], objs)
     assert rows[1] == "a\tWARN\t-\traw:r,post:p,metrics:m"
+
+
+def test_ids_named_like_json_keys_are_classified_by_shape(tmp_path):
+    # M-1: a duplicates JSON whose sample ids are "stage", "status", "id" or "checks" must not be
+    # mistaken for a stage JSON (and a stage JSON for such an id must still be read as one).
+    ids = ["stage", "status", "id", "checks"]
+    objs = [("%s.raw.json" % i, stage(i, "raw", "PASS")) for i in ids]
+    objs += [("%s.post.json" % i, stage(i, "post", "PASS")) for i in ids]
+    objs.append(("duplicates.json", dups(stage="PASS", status="PASS", id="PASS", checks="FAIL")))
+    p, rows = summarize(tmp_path, ids, objs, extra=("--exit-zero",))
+    assert p.returncode == 0, p.stderr
+    assert rows == [HEADER, "checks\tFAIL\tduplicates:md5\t-", "id\tPASS\t-\t-",
+                    "stage\tPASS\t-\t-", "status\tPASS\t-\t-"]
+
+
+def test_json_of_unknown_shape_is_pipeline_error(tmp_path):
+    p, _ = summarize(tmp_path, ["a"], [("x.json", {"a": "PASS"})])
+    assert p.returncode == 2 and "x.json" in p.stderr

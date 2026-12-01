@@ -54,7 +54,9 @@ def load_entries(paths):
             die("cannot read JSON %s: %s" % (path, e))
         if not isinstance(obj, dict):
             die("%s: expected a JSON object" % path)
-        if "stage" in obj:
+        # Classify by shape, not by key presence: a duplicates JSON maps ids (any string, including
+        # "stage" or "status") to objects, while a stage JSON has a string "stage" and a "checks" list.
+        if isinstance(obj.get("stage"), str) and isinstance(obj.get("checks"), list):
             sid, stage, status = obj.get("id"), obj.get("stage"), obj.get("status")
             if not sid or not stage or status not in SEVERITY:
                 die("%s: stage JSON needs id, stage and a PASS/WARN/FAIL status" % path)
@@ -65,13 +67,16 @@ def load_entries(paths):
             if status == "WARN" and not warned:
                 warned = ["status"]
             entries.setdefault(sid, {})[stage] = (status, failed, warned)
-        else:
+        elif all(isinstance(rec, dict) for rec in obj.values()):
             for sid, rec in obj.items():
                 status = rec.get("status") if isinstance(rec, dict) else None
                 if status not in SEVERITY:
                     die("%s: duplicates entry %r needs a PASS/WARN/FAIL status" % (path, sid))
                 entries.setdefault(sid, {})["duplicates"] = (status, ["md5"] if status == "FAIL" else [],
                                                              ["md5"] if status == "WARN" else [])
+        else:
+            die("%s: neither a stage JSON (string \"stage\", list \"checks\") nor a duplicates JSON "
+                "(id -> object)" % path)
     return entries
 
 
