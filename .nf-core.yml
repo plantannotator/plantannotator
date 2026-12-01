@@ -1,0 +1,43 @@
+repository_type: pipeline
+
+nf_core_version: 4.2.2
+
+lint:
+  files_unchanged:
+    - CODE_OF_CONDUCT.md
+    - assets/nf-core-plantannotator_logo_light.png
+    - docs/images/nf-core-plantannotator_logo_light.png
+    - docs/images/nf-core-plantannotator_logo_dark.png
+    - .github/ISSUE_TEMPLATE/bug_report.yml
+    - .github/PULL_REQUEST_TEMPLATE.md
+    - assets/email_template.txt
+    - docs/README.md
+  nextflow_config:
+    - manifest.name
+    - manifest.homePage
+  multiqc_config:
+    - report_comment
+  files_exist:
+    - CODE_OF_CONDUCT.md
+    - assets/nf-core-plantannotator_logo_light.png
+    - docs/images/nf-core-plantannotator_logo_light.png
+    - docs/images/nf-core-plantannotator_logo_dark.png
+    - .github/ISSUE_TEMPLATE/config.yml
+    - .github/workflows/awstest.yml
+    - .github/workflows/awsfulltest.yml
+    - conf/igenomes.config
+    - conf/igenomes_ignored.config
+
+template:
+  org: plantannotator
+  name: plantannotator
+  description: Per-genome structural QC, functional, ncRNA and TE annotation for plant
+    genomes
+  author: ShaotingL
+  version: 1.0.0dev
+  force: true
+  outdir: plantannotator_tmpl
+  skip_features:
+    - igenomes
+    - fastqc
+  is_nfcore: false

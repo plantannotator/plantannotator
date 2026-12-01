@@ -1,0 +1,41 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/plantannotator/plantannotator/master/assets/schema_input.json",
+    "title": "plantannotator/plantannotator pipeline - params.input schema",
+    "description": "Schema for the file provided with params.input",
+    "type": "array",
+    "uniqueEntries": ["id"],
+    "items": {
+        "type": "object",
+        "properties": {
+            "id": {
+                "type": "string",
+                "pattern": "^\\S+$",
+                "errorMessage": "Genome id must be provided and cannot contain spaces",
+                "meta": ["id"]
+            },
+            "fasta": {
+                "type": "string",
+                "format": "file-path",
+                "exists": true,
+                "pattern": "^\\S+\\.(fa|fasta|fna)(\\.gz)?$",
+                "errorMessage": "Genome FASTA must be provided, cannot contain spaces and must have extension '.fa', '.fasta' or '.fna' (optionally '.gz')"
+            },
+            "gff": {
+                "type": "string",
+                "format": "file-path",
+                "exists": true,
+                "pattern": "^\\S+\\.gff3?(\\.gz)?$",
+                "errorMessage": "Gene annotation must be provided, cannot contain spaces and must have extension '.gff' or '.gff3' (optionally '.gz')"
+            },
+            "protein": {
+                "type": "string",
+                "format": "file-path",
+                "exists": true,
+                "pattern": "^\\S+\\.(fa|faa|fasta|pep)(\\.gz)?$",
+                "errorMessage": "Protein FASTA is optional, cannot contain spaces and must have extension '.fa', '.faa', '.fasta' or '.pep' (optionally '.gz')"
+            }
+        },
+        "required": ["id", "fasta", "gff"]
+    }
+}

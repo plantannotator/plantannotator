@@ -1,0 +1,3 @@
+id,fasta,gff,protein
+genome_A,/path/to/genome_A.fa.gz,/path/to/genome_A.gff3.gz,/path/to/genome_A.faa
+genome_B,/path/to/genome_B.fasta,/path/to/genome_B.gff3,

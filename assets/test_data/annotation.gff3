@@ -1,0 +1,7 @@
+##gff-version 3
+chr1	src	gene	1	60	.	+	.	ID=gene1
+chr1	src	mRNA	1	60	.	+	.	ID=gene1.t1;Parent=gene1
+chr1	src	CDS	1	60	.	+	0	ID=gene1.cds1;Parent=gene1.t1
+chr2	src	gene	1	60	.	+	.	ID=gene2
+chr2	src	mRNA	1	60	.	+	.	ID=gene2.t1;Parent=gene2
+chr2	src	CDS	1	60	.	+	0	ID=gene2.cds1;Parent=gene2.t1
