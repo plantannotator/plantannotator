@@ -55,3 +55,40 @@ def test_check_names_and_inventory_status(tmp_path):
     assert [c["name"] for c in r["checks"]] == ["fasta_duplicate_ids", "gff_seqid_in_fasta",
                                                  "gff_coords_in_bounds", "gff_feature_inventory"]
     assert check(r, "gff_feature_inventory")["status"] == "WARN"
+
+# --- fix round 1: BOM and coordinate edge cases ---
+import gzip
+import pytest
+
+BOM = b"\xef\xbb\xbf"
+FA_BYTES = (F / "good.fa").read_bytes()
+GFF_BYTES = (F / "good.gff3").read_bytes()
+
+def test_bom_fasta_passes(tmp_path):
+    (tmp_path / "bom.fa").write_bytes(BOM + FA_BYTES)
+    assert run(str(tmp_path / "bom.fa"), "good.gff3", tmp_path)["status"] == "PASS"
+def test_bom_gff_feature_first_line_passes(tmp_path):
+    body = b"".join(l + b"\n" for l in GFF_BYTES.splitlines() if not l.startswith(b"#"))
+    (tmp_path / "bom.gff3").write_bytes(BOM + body)
+    assert run("good.fa", str(tmp_path / "bom.gff3"), tmp_path)["status"] == "PASS"
+def test_bom_gzip_fasta_passes(tmp_path):
+    with gzip.open(tmp_path / "bom.fa.gz", "wb") as fh:
+        fh.write(BOM + FA_BYTES)
+    assert run(str(tmp_path / "bom.fa.gz"), "good.gff3", tmp_path)["status"] == "PASS"
+
+# chr1 has length 50 in good.fa
+@pytest.mark.parametrize("start,end,status,value", [
+    ("0", "10", "FAIL", 1),     # start < 1
+    ("20", "10", "FAIL", 1),    # start > end
+    ("abc", "10", "FAIL", 1),   # non-integer
+    ("10", "abc", "FAIL", 1),   # non-integer end
+    ("10", "10", "PASS", 0),    # start == end
+    ("1", "50", "PASS", 0),     # end == seqlen
+    ("1", "51", "FAIL", 1),     # end == seqlen + 1
+])
+def test_coord_edge_cases(tmp_path, start, end, status, value):
+    gff = tmp_path / "e.gff3"
+    gff.write_text("##gff-version 3\nchr1\tt\tgene\t%s\t%s\t.\t+\t.\tID=g1\n"
+                   "chr1\tt\tmRNA\t1\t10\t.\t+\t.\tID=m1;Parent=g1\n" % (start, end))
+    c = check(run("good.fa", str(gff), tmp_path), "gff_coords_in_bounds")
+    assert c["status"] == status and c["value"] == value
