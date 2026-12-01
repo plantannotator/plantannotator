@@ -36,12 +36,35 @@ process COMPLEASM_RUN {
     def args = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}-${lineage}"
     def compleasm_lineage = lineage == 'auto' ? '--autolineage' : "--lineage ${lineage}"
-    def compleasm_library = library_path ? "-L ${library_path}" : ''
+    // PATCH (plantannotator): compleasm writes metadata into -L on every run (file_versions.tsv.hash
+    // always; file_versions.tsv and *.tmp markers when the remote hash differs) and exits "another
+    // process is downloading" while a *.tmp exists there. Parallel samples would race on the shared
+    // library and one killed task would block it for good. So -L points at a per-task shim: every
+    // entry of the supplied library is symlinked (lineage data stays shared and read-only),
+    // file_versions.tsv is a real local copy, and *.tmp / file_versions.tsv.hash / directories
+    // without a .done marker are not linked.
+    // Without library_path compleasm downloads into the task directory as before.
+    def compleasm_library = library_path ? '-L compleasm_library' : ''
+    def library_shim = library_path ? """
+    src=\$(readlink -f ${library_path})
+    mkdir compleasm_library
+    for f in "\$src"/*; do
+        case "\$(basename "\$f")" in
+            *.tmp|file_versions.tsv|file_versions.tsv.hash) ;;
+            *) # a directory without its .done marker is incomplete: leave it out so that
+               # compleasm re-downloads it into the shim instead of writing into the library
+               if [ -d "\$f" ] && [ ! -e "\$f.done" ]; then continue; fi
+               ln -s "\$(readlink -f "\$f")" compleasm_library/ ;;
+        esac
+    done
+    if [ -f "\$src/file_versions.tsv" ]; then cp "\$src/file_versions.tsv" compleasm_library/; fi
+    """ : ''
     // PATCH (plantannotator): compleasm 0.2.9 defines its own URLError class, so the
     // urllib.error.URLError raised when busco-data.ezlab.org is unreachable is not caught and an
     // offline run with a pre-staged -L library crashes. Upstream 0.2.10 imports
     // urllib.error.URLError instead; do the same here before calling compleasm's main().
     """
+    ${library_shim}
     python3 -c 'import sys, urllib.error, compleasm; compleasm.URLError = urllib.error.URLError; sys.argv[0] = "compleasm"; sys.exit(compleasm.main())' run \\
         --threads ${task.cpus} \\
         --assembly_path ${fasta} \\

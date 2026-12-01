@@ -56,6 +56,55 @@ nextflow_workflow {
         }
     }
 
+    test("compleasm never writes into busco_lineages_path; a stale .tmp there does not block it") {
+        when {
+            params {
+                outdir = "$outputDir"
+                // private copy of the fixture library with a leftover marker from a killed run;
+                // unpatched compleasm sees it and exits "another process is downloading"
+                def lib = new File("${outputDir}/lib")
+                lib.parentFile.mkdirs()
+                ['cp', '-a', "${projectDir}/tests/fixtures/metrics/busco_lineages", lib.absolutePath].execute().waitFor()
+                new File(lib, 'file_versions.tsv.tmp').text = ''
+                def snap = { File d ->
+                    def out = []
+                    d.eachFileRecurse { f ->
+                        def rel = d.toPath().relativize(f.toPath()).toString()
+                        out << (java.nio.file.Files.isSymbolicLink(f.toPath())
+                            ? "L ${rel} -> ${java.nio.file.Files.readSymbolicLink(f.toPath())}"
+                            : f.isDirectory() ? "D ${rel}" : "F ${rel} ${f.bytes.md5()}")
+                    }
+                    out.sort().join('\n')
+                }
+                new File("${outputDir}/lib_before.txt").text = snap(lib)
+                busco_lineages_path = lib.absolutePath
+            }
+            workflow {
+                """
+                def m = '${projectDir}/tests/fixtures/metrics'
+                input[0] = channel.of([ [ id:'metrics_good' ], file(m + '/metrics_good.fa') ])
+                input[1] = channel.of([ [ id:'metrics_good' ], file(m + '/metrics_good.faa') ])
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            def s = path(workflow.out.genome_summary[0][1]).text
+            assert s.contains('## lineage: testmini_odb12') && s.contains('S:100.00%')
+            assert path(workflow.out.metrics_json[0][1]).json.status == 'PASS'
+            // the supplied library is byte-for-byte unchanged (same entries, symlinks, md5s)
+            def lib = new File("${outputDir}/lib")
+            def after = []
+            lib.eachFileRecurse { f ->
+                def rel = lib.toPath().relativize(f.toPath()).toString()
+                after << (java.nio.file.Files.isSymbolicLink(f.toPath())
+                    ? "L ${rel} -> ${java.nio.file.Files.readSymbolicLink(f.toPath())}"
+                    : f.isDirectory() ? "D ${rel}" : "F ${rel} ${f.bytes.md5()}")
+            }
+            assert after.sort().join('\n') == new File("${outputDir}/lib_before.txt").text
+        }
+    }
+
     test("busco genome mode and --qc_strict") {
         when {
             params {
