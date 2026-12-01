@@ -233,7 +233,7 @@ def author_checks(author, genes, tx, ext, min_map):
             continue
         n_map += 1
         if t is not None:
-            ref = t if t in ext else longest.get(tx.get(t))
+            ref = t if t in ext else None
         else:
             ref = longest.get(g)
         if ref is not None:
@@ -250,10 +250,12 @@ def author_checks(author, genes, tx, ext, min_map):
     if compared:
         frac = round(identical / compared, 4)
         checks.append(check("author_protein_seq_identical", "PASS" if frac >= 0.90 else "WARN", frac,
-                            "%d/%d compared sequences identical" % (identical, compared)))
+                            "identical %d/%d compared; %d mapped but not compared (non-extracted isoforms)"
+                            % (identical, compared, n_map - compared)))
     else:
         checks.append(check("author_protein_seq_identical", "WARN", None,
-                            "no author protein could be compared with an extracted protein"))
+                            "no author protein could be compared with an extracted protein; "
+                            "%d mapped but not compared (non-extracted isoforms)" % n_map))
     return checks
 
 

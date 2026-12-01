@@ -116,7 +116,7 @@ def test_normalize_id_units():
         assert ci.normalize_id(a) == b
 
 
-def test_multi_isoform_fallback_to_longest(tmp_path):
+def test_multi_isoform_nonextracted_not_compared(tmp_path):
     gff = gff_text([("Vp01g000010", "Vp01g000010.1")]) + \
         "chr1\tAGAT\tmRNA\t1\t300\t.\t+\t.\tID=Vp01g000010.2;Parent=Vp01g000010\n"
     ext = faa({"Vp01g000010.2": "MKLVV"})
@@ -124,7 +124,8 @@ def test_multi_isoform_fallback_to_longest(tmp_path):
     r = run(tmp_path, gff, ext, auth)
     assert check(r, "author_protein_map_rate")["value"] == 1.0
     c = check(r, "author_protein_seq_identical")
-    assert c["value"] == 0.5 and c["message"].startswith("1/2")
+    assert c["value"] == 1.0 and c["status"] == "PASS"
+    assert "1 mapped but not compared" in c["message"] and "identical 1/1" in c["message"]
     amb = check(r, "author_protein_ambiguous_ids")
     assert amb["value"] == 0.0 and amb["status"] == "PASS"
 
@@ -157,3 +158,11 @@ def test_exact_ids_not_ambiguous(tmp_path):
     r = run(tmp_path, *_collapsed_set(tmp_path, 10, 0))
     amb = check(r, "author_protein_ambiguous_ids")
     assert amb["value"] == 0.0 and amb["status"] == "PASS" and r["status"] == "PASS"
+
+
+def test_gene_level_author_uses_longest_isoform(tmp_path):
+    gff = gff_text([("Vp01g000010", "Vp01g000010.1")]) + \
+        "chr1\tAGAT\tmRNA\t1\t300\t.\t+\t.\tID=Vp01g000010.2;Parent=Vp01g000010\n"
+    r = run(tmp_path, gff, faa({"Vp01g000010.2": "MKLVV"}), faa({"Vp01g000010": "MKLVV"}))
+    c = check(r, "author_protein_seq_identical")
+    assert c["value"] == 1.0 and "identical 1/1" in c["message"] and "0 mapped but not" in c["message"]
