@@ -1,0 +1,8 @@
+{
+  "id": "p1",
+  "stage": "raw",
+  "status": "PASS",
+  "checks": [],
+  "feature_inventory": {"gene": 1, "mRNA": 1, "exon": 1, "CDS": 1},
+  "gff_model": "gene_mrna"
+}

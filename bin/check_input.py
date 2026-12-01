@@ -362,6 +362,40 @@ def author_checks(author, gff, ext, min_map):
     return checks
 
 
+MIN_TX_KEPT = 0.95
+
+
+def transcript_count_check(raw_report, n_norm):
+    """Compare mRNA + transcript features of the raw GFF (raw stage report) with the normalized GFF.
+
+    A normalisation that silently drops features (e.g. a truncated read) would otherwise pass as
+    long as one gene survives. FAIL below MIN_TX_KEPT x raw, WARN on any smaller loss. Skipped for
+    a cds_only raw GFF, whose transcripts are built by the normalisation.
+    """
+    try:
+        with open(raw_report, encoding="utf-8") as fh:
+            raw = json.load(fh)
+        inv, model = raw["feature_inventory"], raw["gff_model"]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit("ERROR: raw report %s has no feature_inventory / gff_model: %s" % (raw_report, e))
+    n_raw = int(inv.get("mRNA", 0)) + int(inv.get("transcript", 0))
+    name = "transcript_count_preserved"
+    if model == "cds_only" or n_raw == 0:
+        return check(name, "PASS", None,
+                     "not compared: raw GFF model is %s (no mRNA/transcript features; the "
+                     "normalisation builds them); normalized GFF has %d" % (model, n_norm))
+    ratio = round(n_norm / n_raw, 4)
+    status = "FAIL" if n_norm < MIN_TX_KEPT * n_raw else ("WARN" if n_norm < n_raw else "PASS")
+    msg = ("normalized GFF has %d mRNA/transcript features, raw GFF has %d (%.1f%%)"
+           % (n_norm, n_raw, 100.0 * ratio))
+    if status == "FAIL":
+        msg += "; more than %d%% lost during normalisation: the normalized annotation is incomplete" \
+            % round(100 * (1 - MIN_TX_KEPT))
+    elif status == "WARN":
+        msg += "; %d lost during normalisation" % (n_raw - n_norm)
+    return check(name, status, ratio, msg)
+
+
 def run_post(args):
     gff = read_post_gff(args.gff)
     genes = gff["genes"]
@@ -376,6 +410,8 @@ def run_post(args):
         check("internal_stop_fraction", "PASS", frac,
               "%d/%d extracted proteins contain an internal stop (report only)" % (n_internal, len(ext))),
     ]
+    if args.raw_report:
+        checks.append(transcript_count_check(args.raw_report, gff["n_tx_lines"]))
     if args.author_proteins:
         checks += author_checks(read_fasta_seqs(args.author_proteins), gff, ext, args.min_protein_map)
     status = max((c["status"] for c in checks), key=SEVERITY.get)
@@ -399,6 +435,7 @@ def build_parser():
     post.add_argument("--gff", required=True)
     post.add_argument("--extracted-proteins", required=True)
     post.add_argument("--author-proteins")
+    post.add_argument("--raw-report", help="raw-stage JSON of the same sample (transcript count check)")
     post.add_argument("--min-protein-map", type=float, default=0.90)
     post.add_argument("--out", required=True)
     post.set_defaults(func=run_post)

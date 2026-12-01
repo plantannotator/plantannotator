@@ -243,3 +243,74 @@ def test_exact_id_beats_alias_of_another_transcript(tmp_path):
     r = run(tmp_path, gff, faa({"t1": "MKL", "t2": "MAA"}), faa({"t1": "MKL"}))
     assert check(r, "author_protein_ambiguous_ids")["value"] == 0.0
     assert check(r, "author_protein_seq_identical")["value"] == 1.0
+
+
+def raw_report(tmp_path, inventory, model="gene_mrna"):
+    p = tmp_path / "raw.json"
+    p.write_text(json.dumps({"id": "t", "stage": "raw", "status": "PASS", "checks": [],
+                             "feature_inventory": inventory, "gff_model": model}))
+    return p
+
+
+def run_with_raw(tmp_path, gff, ext, raw):
+    (tmp_path / "g.gff3").write_text(gff)
+    (tmp_path / "e.faa").write_text(ext)
+    subprocess.run([sys.executable, "bin/check_input.py", "post", "--id", "t",
+                    "--gff", str(tmp_path / "g.gff3"), "--extracted-proteins", str(tmp_path / "e.faa"),
+                    "--raw-report", str(raw), "--out", str(tmp_path / "o.json")], check=True)
+    return json.loads((tmp_path / "o.json").read_text())
+
+
+def _n_genes(n):
+    return gff_text([("g%d" % i, "t%d" % i) for i in range(n)]), faa({"t%d" % i: "MKL" for i in range(n)})
+
+
+def test_transcript_count_preserved_passes(tmp_path):
+    gff, ext = _n_genes(20)
+    r = run_with_raw(tmp_path, gff, ext, raw_report(tmp_path, {"gene": 20, "mRNA": 20, "CDS": 20}))
+    c = check(r, "transcript_count_preserved")
+    assert c["status"] == "PASS" and c["value"] == 1.0 and r["status"] == "PASS"
+    assert "20" in c["message"]
+
+
+def test_truncated_normalization_fails(tmp_path):
+    # the smoke scenario: normalisation kept 62 of 1000 transcripts (no author protein column)
+    gff, ext = _n_genes(62)
+    r = run_with_raw(tmp_path, gff, ext, raw_report(tmp_path, {"gene": 1000, "mRNA": 1000, "CDS": 4000}))
+    c = check(r, "transcript_count_preserved")
+    assert c["status"] == "FAIL" and r["status"] == "FAIL"
+    assert c["value"] == 0.062
+    assert "62" in c["message"] and "1000" in c["message"]
+
+
+def test_small_transcript_loss_warns(tmp_path):
+    gff, ext = _n_genes(98)
+    r = run_with_raw(tmp_path, gff, ext, raw_report(tmp_path, {"gene": 100, "mRNA": 99, "transcript": 1, "CDS": 100}))
+    c = check(r, "transcript_count_preserved")
+    assert c["status"] == "WARN" and c["value"] == 0.98 and r["status"] == "WARN"
+
+
+def test_more_transcripts_after_normalization_passes(tmp_path):
+    # mrna features added by normalisation (e.g. gene + exon/CDS without mRNA) are not a loss
+    gff, ext = _n_genes(10)
+    r = run_with_raw(tmp_path, gff, ext, raw_report(tmp_path, {"gene": 10, "mRNA": 8, "CDS": 10}))
+    assert check(r, "transcript_count_preserved")["status"] == "PASS"
+
+
+def test_cds_only_raw_skips_transcript_count(tmp_path):
+    gff, ext = _n_genes(3)
+    r = run_with_raw(tmp_path, gff, ext, raw_report(tmp_path, {"gene": 0, "mRNA": 0, "CDS": 3}, model="cds_only"))
+    c = check(r, "transcript_count_preserved")
+    assert c["status"] == "PASS" and c["value"] is None and "cds_only" in c["message"]
+
+
+def test_raw_report_without_inventory_is_script_error(tmp_path):
+    gff, ext = _n_genes(3)
+    raw = tmp_path / "raw.json"
+    raw.write_text(json.dumps({"id": "t", "stage": "raw", "status": "PASS", "checks": []}))
+    (tmp_path / "g.gff3").write_text(gff)
+    (tmp_path / "e.faa").write_text(ext)
+    p = subprocess.run([sys.executable, "bin/check_input.py", "post", "--id", "t",
+                        "--gff", str(tmp_path / "g.gff3"), "--extracted-proteins", str(tmp_path / "e.faa"),
+                        "--raw-report", str(raw), "--out", str(tmp_path / "o.json")], capture_output=True, text=True)
+    assert p.returncode != 0 and "feature_inventory" in p.stderr

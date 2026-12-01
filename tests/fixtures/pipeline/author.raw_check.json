@@ -1,0 +1,38 @@
+{
+  "id": "author",
+  "stage": "raw",
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "fasta_duplicate_ids",
+      "status": "PASS",
+      "value": 0,
+      "message": "no duplicated FASTA IDs"
+    },
+    {
+      "name": "gff_seqid_in_fasta",
+      "status": "PASS",
+      "value": 0,
+      "message": "all GFF seqids present in FASTA"
+    },
+    {
+      "name": "gff_coords_in_bounds",
+      "status": "PASS",
+      "value": 0,
+      "message": "all feature coordinates within sequence bounds"
+    },
+    {
+      "name": "gff_feature_inventory",
+      "status": "PASS",
+      "value": 17,
+      "message": "model=gene_mrna; 17 feature lines; skipped 0 lines with fewer than 9 columns"
+    }
+  ],
+  "feature_inventory": {
+    "gene": 3,
+    "mRNA": 4,
+    "exon": 5,
+    "CDS": 5
+  },
+  "gff_model": "gene_mrna"
+}

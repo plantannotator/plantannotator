@@ -18,6 +18,7 @@ workflow PREPARE_SEQUENCES {
 
     take:
     ch_pass // channel: [ val(meta), path(fasta, plain), path(gff_normalized), path(protein) or [] ]  (INPUT_QC.out.pass)
+    ch_raw  // channel: [ val(meta), path(raw_check.json) ]  (INPUT_QC.out.status; feature counts before normalisation)
 
     main:
     def ch_versions = channel.empty()
@@ -47,11 +48,13 @@ workflow PREPARE_SEQUENCES {
     CLEAN_AUTHOR(ch_in.filter { _meta, _fasta, _gff, protein -> protein }.map { meta, _fasta, _gff, protein -> [ meta, protein ] })
     ch_versions = ch_versions.mix(CLEAN_AUTHOR.out.versions.first())
 
-    // Post check: normalized (all-isoform) GFF + uncleaned extracted protein + author protein or [].
+    // Post check: normalized (all-isoform) GFF + uncleaned extracted protein + author protein or []
+    // + the raw-stage JSON (its feature inventory is compared with the normalized GFF).
     def ch_post_in = ch_in
         .map { meta, _fasta, gff, protein -> [ meta.id, meta, gff, protein ] }
         .join(AGAT_EXTRACT_PROTEIN.out.fasta.map { meta, faa -> [ meta.id, faa ] }, failOnDuplicate: true)
-        .map { _id, meta, gff, protein, faa -> [ meta, gff, faa, protein ] }
+        .join(ch_raw.map { meta, json -> [ meta.id, json ] }, failOnDuplicate: true)
+        .map { _id, meta, gff, protein, faa, raw -> [ meta, gff, faa, protein, raw ] }
     CHECK_INPUT_POST(ch_post_in, params.qc_min_protein_map)
     ch_versions = ch_versions.mix(CHECK_INPUT_POST.out.versions.first())
 

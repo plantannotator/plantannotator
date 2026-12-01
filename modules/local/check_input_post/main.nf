@@ -7,7 +7,7 @@ process CHECK_INPUT_POST {
         : 'biocontainers/python:3.12.12'}"
 
     input:
-    tuple val(meta), path(gff), path(extracted_faa), path(author_faa, stageAs: "author/*")
+    tuple val(meta), path(gff), path(extracted_faa), path(author_faa, stageAs: "author/*"), path(raw_json, stageAs: "raw/*")
     val min_map
 
     output:
@@ -27,6 +27,7 @@ process CHECK_INPUT_POST {
         --gff ${gff} \\
         --extracted-proteins ${extracted_faa} \\
         ${author} \\
+        --raw-report ${raw_json} \\
         --min-protein-map ${min_map} \\
         ${args} \\
         --out ${prefix}.post_check.json

@@ -43,7 +43,7 @@ workflow PLANTANNOTATOR {
     //
     // SUBWORKFLOW: longest-isoform CDS / proteins, post-extraction check, gated sequence publish
     //
-    PREPARE_SEQUENCES(INPUT_QC.out.pass)
+    PREPARE_SEQUENCES(INPUT_QC.out.pass, INPUT_QC.out.status)
     ch_versions = ch_versions.mix(PREPARE_SEQUENCES.out.versions)
 
     //

@@ -17,6 +17,12 @@ nextflow_workflow {
                     [ [ id:'author' ],   file(fix + '/author.fa'), file(fix + '/author.gff3'), file(fix + '/author.protein.faa') ],
                     [ [ id:'unmapped' ], file(fix + '/author.fa'), file(fix + '/author.gff3'), file(fix + '/author_unmapped.protein.faa') ]
                 )
+                // raw-stage reports (bin/check_input.py raw on the same FASTA + GFF3)
+                input[1] = channel.of(
+                    [ [ id:'good' ],     file(fix + '/good.raw_check.json') ],
+                    [ [ id:'author' ],   file(fix + '/author.raw_check.json') ],
+                    [ [ id:'unmapped' ], file(fix + '/author.raw_check.json') ]
+                )
                 """
             }
         }
@@ -24,6 +30,9 @@ nextflow_workflow {
             assert workflow.success
             def st = workflow.out.status.collectEntries { [(it[0].id): path(it[1]).json.status] }
             assert st == [good: 'PASS', author: 'PASS', unmapped: 'FAIL']
+            // normalisation kept every mRNA of the raw GFF
+            def kept = workflow.out.status.collectEntries { [(it[0].id): path(it[1]).json.checks.find { c -> c.name == 'transcript_count_preserved' }.status] }
+            assert kept == [good: 'PASS', author: 'PASS', unmapped: 'PASS']
             for (ch in [workflow.out.proteins_for_annotation, workflow.out.cds, workflow.out.proteins_longest]) {
                 assert ch.collect { it[0].id }.sort() == ['author', 'good']
             }
