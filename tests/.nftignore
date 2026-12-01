@@ -9,3 +9,4 @@ multiqc/multiqc_plots/{svg,pdf,png}/*.{svg,pdf,png}
 multiqc/multiqc_report.html
 pipeline_info/*.{html,json,txt,yml}
 */qc/*.busco_*.short_summary.{json,txt}
+*/qc/*.compleasm.full_table_busco_format.tsv

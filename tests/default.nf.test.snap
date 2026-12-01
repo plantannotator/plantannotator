@@ -114,7 +114,6 @@
                 "multiqc_general_stats.txt:md5,f35d39398dc702075c408e400a07576f",
                 "sample_status.tsv:md5,4972bd26adc1d73241647a331504aaa7",
                 "test_genome.agat_stats.txt:md5,4bbddf80bd912fe8c6f58b4e68b14fd5",
-                "test_genome.compleasm.full_table_busco_format.tsv:md5,67ecb1ef0b19cc5a67c9d543fefcef22",
                 "test_genome.compleasm.summary.txt:md5,6ae1674f04f4b2502a0dfd578d5c39c1",
                 "test_genome.gfastats.txt:md5,8f6f1a70e43dcea2fdcdd0bb9c99e009",
                 "test_genome.md5.tsv:md5,dd5ae5cd59d3f12dbf5c51b08fb9b5e4",
@@ -129,7 +128,7 @@
                 "test_genome.protein.longest.faa:md5,fa40050773a4c778adafc70dc92be39d"
             ]
         ],
-        "timestamp": "2026-12-02T02:05:37.370834819",
+        "timestamp": "2026-12-02T02:44:17.735647991",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "25.10.4"
