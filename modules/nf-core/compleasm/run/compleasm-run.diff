@@ -1,0 +1,37 @@
+Changes in component 'nf-core/compleasm/run'
+'modules/nf-core/compleasm/run/environment.yml' is unchanged
+'modules/nf-core/compleasm/run/meta.yml' is unchanged
+Changes in 'compleasm/run/main.nf':
+--- modules/nf-core/compleasm/run/main.nf
++++ modules/nf-core/compleasm/run/main.nf
+@@ -19,7 +19,9 @@
+ 
+     output:
+     tuple val(meta), path("*/summary.txt"), emit: summary
+-    tuple val(meta), path("*/*/full_table.tsv"), emit: full_table
++    // PATCH (plantannotator): compleasm 0.2.9 skips full_table.tsv when miniprot finds no hit
++    // (it still writes summary.txt with 0%), so a genome without BUSCO genes must not fail the task.
++    tuple val(meta), path("*/*/full_table.tsv"), emit: full_table, optional: true
+     tuple val(meta), path("*/*/full_table_busco_format.tsv"), emit: full_table_busco_format
+     tuple val(meta), path("*/*/detected_genes.gff"), emit: gff
+     tuple val(meta), path("*/*/gene_marker.fasta"), emit: gene_marker
+@@ -35,8 +37,12 @@
+     def prefix = task.ext.prefix ?: "${meta.id}-${lineage}"
+     def compleasm_lineage = lineage == 'auto' ? '--autolineage' : "--lineage ${lineage}"
+     def compleasm_library = library_path ? "-L ${library_path}" : ''
++    // PATCH (plantannotator): compleasm 0.2.9 defines its own URLError class, so the
++    // urllib.error.URLError raised when busco-data.ezlab.org is unreachable is not caught and an
++    // offline run with a pre-staged -L library crashes. Upstream 0.2.10 imports
++    // urllib.error.URLError instead; do the same here before calling compleasm's main().
+     """
+-    compleasm run \\
++    python3 -c 'import sys, urllib.error, compleasm; compleasm.URLError = urllib.error.URLError; sys.argv[0] = "compleasm"; sys.exit(compleasm.main())' run \\
+         --threads ${task.cpus} \\
+         --assembly_path ${fasta} \\
+         --output_dir ${prefix} \\
+
+'modules/nf-core/compleasm/run/tests/nextflow.config' is unchanged
+'modules/nf-core/compleasm/run/tests/main.nf.test' is unchanged
+'modules/nf-core/compleasm/run/tests/main.nf.test.snap' is unchanged
+'modules/nf-core/compleasm/run/.conda-lock/linux_amd64-bd-52aa1279fc8cbd91_1.txt' is unchanged
+************************************************************

@@ -33,16 +33,17 @@
                     "compleasm/run": {
                         "branch": "master",
                         "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
-                        "installed_by": ["modules"]
+                        "installed_by": ["modules"],
+                        "patch": "modules/nf-core/compleasm/run/compleasm-run.diff"
                     },
                     "fcs/fcsadaptor": {
                         "branch": "master",
                         "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
                         "installed_by": ["modules"]
                     },
-                    "fcs/fcsgx": {
+                    "fcsgx/rungx": {
                         "branch": "master",
-                        "git_sha": "fc11e6092349477cf22e1e85d4cb80a23e86acca",
+                        "git_sha": "7b3452a23773f687ededb4befd037920e5a51341",
                         "installed_by": ["modules"]
                     },
                     "gfastats": {
