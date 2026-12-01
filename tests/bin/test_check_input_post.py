@@ -166,3 +166,80 @@ def test_gene_level_author_uses_longest_isoform(tmp_path):
     r = run(tmp_path, gff, faa({"Vp01g000010.2": "MKLVV"}), faa({"Vp01g000010": "MKLVV"}))
     c = check(r, "author_protein_seq_identical")
     assert c["value"] == 1.0 and "identical 1/1" in c["message"] and "0 mapped but not" in c["message"]
+
+
+S = F / "id_styles"
+
+
+def run_style(tmp_path, style, author_style=None):
+    return run(tmp_path, (S / ("%s.agat.gff3" % style)).read_text(),
+               (S / ("%s.extracted.faa" % style)).read_text(),
+               (S / ("%s.author.faa" % (author_style or style))).read_text())
+
+
+def test_ensembl_ids_map(tmp_path):
+    # GFF: ID=transcript:AT1G01010.1 (transcript_id=AT1G01010.1); peptide: >AT1G01010.1 pep ...
+    r = run_style(tmp_path, "ensembl")
+    assert check(r, "author_protein_map_rate")["value"] == 1.0
+    assert check(r, "author_protein_ambiguous_ids")["value"] == 0.0
+    assert check(r, "author_protein_seq_identical")["value"] == 1.0
+    assert r["status"] == "PASS"
+
+
+def test_refseq_ids_map_through_cds_protein_id(tmp_path):
+    # GFF: mRNA ID=rna-XM_000001.1, CDS protein_id=XP_000001.1 (on every CDS segment); peptide: >XP_000001.1
+    r = run_style(tmp_path, "refseq")
+    assert check(r, "author_protein_map_rate")["value"] == 1.0
+    assert check(r, "author_protein_ambiguous_ids")["value"] == 0.0
+    assert check(r, "author_protein_seq_identical")["value"] == 1.0
+    assert r["status"] == "PASS"
+
+
+def test_phytozome_ids_map_through_name_and_p_suffix(tmp_path):
+    # GFF: mRNA ID=Glyma.01G000100.1.Wm82.a4.v1;Name=Glyma.01G000100.1; peptide: >Glyma.01G000100.1.p
+    r = run_style(tmp_path, "phytozome")
+    assert check(r, "author_protein_map_rate")["value"] == 1.0
+    # each isoform maps to its own transcript, not collapsed onto the gene
+    assert check(r, "author_protein_ambiguous_ids")["value"] == 0.0
+    assert check(r, "author_protein_seq_identical")["value"] == 1.0
+    assert r["status"] == "PASS"
+
+
+def test_ensembl_gene_level_author_ids_map(tmp_path):
+    # gene-level ids (gene_id / ID=gene:<id>) resolve to the gene's longest extracted isoform
+    gff = (S / "ensembl.agat.gff3").read_text()
+    ext = (S / "ensembl.extracted.faa").read_text()
+    r = run(tmp_path, gff, ext, faa({"AT1G01010": "MKLVAAGT", "AT1G01020": "MSTPQRRW"}))
+    assert check(r, "author_protein_map_rate")["value"] == 1.0
+    assert check(r, "author_protein_seq_identical")["value"] == 1.0
+
+
+def test_unrelated_ids_still_fail(tmp_path):
+    for style in ("ensembl", "refseq", "phytozome"):
+        r = run_style(tmp_path, style, author_style="unrelated")
+        c = check(r, "author_protein_map_rate")
+        assert c["value"] == 0.0 and c["status"] == "FAIL" and r["status"] == "FAIL", style
+        assert "Zm00001eb000010_P001" in c["message"]  # unmapped examples are shown
+
+
+def test_alias_shared_by_two_transcripts_is_ambiguous(tmp_path):
+    # the same Name on two transcripts: an author id hitting it maps, but counts as ambiguous
+    gff = ("##gff-version 3\n"
+           "chr1\tA\tgene\t1\t9\t.\t+\t.\tID=gA\n"
+           "chr1\tA\tmRNA\t1\t9\t.\t+\t.\tID=tA1;Parent=gA;Name=shared\n"
+           "chr1\tA\tmRNA\t1\t9\t.\t+\t.\tID=tA2;Parent=gA;Name=shared\n")
+    r = run(tmp_path, gff, faa({"tA1": "MKL", "tA2": "MKL"}), faa({"shared": "MKL"}))
+    assert check(r, "author_protein_map_rate")["value"] == 1.0
+    amb = check(r, "author_protein_ambiguous_ids")
+    assert amb["value"] == 1.0 and amb["status"] == "WARN" and "shared" in amb["message"]
+
+
+def test_exact_id_beats_alias_of_another_transcript(tmp_path):
+    # t2's Name equals t1's ID: author "t1" must resolve to t1 (exact), not ambiguously
+    gff = ("##gff-version 3\n"
+           "chr1\tA\tgene\t1\t9\t.\t+\t.\tID=g1\n"
+           "chr1\tA\tmRNA\t1\t9\t.\t+\t.\tID=t1;Parent=g1\n"
+           "chr1\tA\tmRNA\t1\t9\t.\t+\t.\tID=t2;Parent=g1;Name=t1\n")
+    r = run(tmp_path, gff, faa({"t1": "MKL", "t2": "MAA"}), faa({"t1": "MKL"}))
+    assert check(r, "author_protein_ambiguous_ids")["value"] == 0.0
+    assert check(r, "author_protein_seq_identical")["value"] == 1.0

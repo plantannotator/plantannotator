@@ -167,9 +167,43 @@ def read_fasta_seqs(path):
     return out
 
 
-def gff_genes_transcripts(path):
-    """Return (gene_ids list, {transcript_id: gene_id or None}) from gene/mRNA/transcript."""
-    genes, tx = [], {}
+TX_TYPES = ("mRNA", "transcript")
+# Attributes that name a transcript / gene in the main public sources (Ensembl Plants: ID
+# transcript:<id> + transcript_id; NCBI RefSeq: ID rna-<acc> + Name / transcript_id, CDS
+# protein_id; Phytozome: ID <id>.<assembly> + Name).
+TX_ALIAS_ATTRS = ("ID", "Name", "transcript_id", "Alias")
+GENE_ALIAS_ATTRS = ("ID", "Name", "gene_id", "locus_tag", "Alias")
+CDS_ALIAS_ATTRS = ("protein_id",)
+ID_PREFIX = re.compile(r"^(?:gene|transcript|mRNA|mrna|rna|RNA|cds|CDS|protein)[:-]")
+PEP_SUFFIX = re.compile(r"\.p$")
+
+
+def strip_prefix(s):
+    return ID_PREFIX.sub("", s)
+
+
+def _attr_values(attrs, keys):
+    out = []
+    for k in keys:
+        for v in attrs.get(k, "").split(","):
+            if v:
+                out.append(v)
+    return out
+
+
+def read_post_gff(path):
+    """Read a normalized GFF3 for the post check.
+
+    Returns a dict with:
+      genes      [gene ID, ...]
+      tx         {transcript ID: parent gene ID or None}  (mRNA / transcript features)
+      n_tx_lines number of mRNA / transcript feature lines
+      tx_alias   {alias: set(transcript IDs)}  from transcript ID/Name/transcript_id/Alias and
+                 CDS protein_id (mapped to the CDS Parent transcripts)
+      gene_alias {alias: set(gene IDs)}        from gene ID/Name/gene_id/locus_tag/Alias
+    """
+    genes, tx, n_tx_lines = [], {}, 0
+    tx_alias, gene_alias = {}, {}
     with open_text(path) as fh:
         for line in fh:
             line = line.rstrip("\r\n")
@@ -178,34 +212,104 @@ def gff_genes_transcripts(path):
             if not line.strip() or line.startswith("#"):
                 continue
             cols = line.split("\t")
-            if len(cols) < 9 or cols[2] not in ("gene", "mRNA", "transcript"):
+            if len(cols) < 9 or cols[2] not in ("gene",) + TX_TYPES + ("CDS",):
                 continue
-            attrs = dict(kv.split("=", 1) for kv in cols[8].split(";") if "=" in kv)
+            attrs = dict(kv.strip().split("=", 1) for kv in cols[8].split(";") if "=" in kv)
+            if cols[2] == "CDS":
+                parents = [t for t in attrs.get("Parent", "").split(",") if t]
+                for v in _attr_values(attrs, CDS_ALIAS_ATTRS):
+                    tx_alias.setdefault(v, set()).update(parents)
+                continue
             fid = attrs.get("ID")
+            if cols[2] in TX_TYPES:
+                n_tx_lines += 1
             if not fid:
                 continue
             if cols[2] == "gene":
                 genes.append(fid)
+                for v in _attr_values(attrs, GENE_ALIAS_ATTRS):
+                    gene_alias.setdefault(v, set()).add(fid)
             else:
                 tx[fid] = attrs.get("Parent", "").split(",")[0] or None
-    return genes, tx
+                for v in _attr_values(attrs, TX_ALIAS_ATTRS):
+                    tx_alias.setdefault(v, set()).add(fid)
+    # CDS protein_id may name a Parent that is not an mRNA/transcript feature: keep transcripts only
+    known = set(tx)
+    tx_alias = {k: v & known for k, v in tx_alias.items() if v & known}
+    return {"genes": genes, "tx": tx, "n_tx_lines": n_tx_lines,
+            "tx_alias": tx_alias, "gene_alias": gene_alias}
 
 
 def clean_seq(s):
     return s.rstrip("*").upper()
 
 
-def _norm_index(ids):
-    """normalized key -> sorted list of distinct IDs sharing it."""
-    idx = {}
-    for i in ids:
-        idx.setdefault(normalize_id(i), set()).add(i)
-    return {k: sorted(v) for k, v in idx.items()}
+def _rekey(index, fn):
+    """{fn(key): union of targets}; keys mapping to an empty string are dropped."""
+    out = {}
+    for k, v in index.items():
+        nk = fn(k)
+        if nk:
+            out.setdefault(nk, set()).update(v)
+    return out
 
 
-def author_checks(author, genes, tx, ext, min_map):
-    all_genes = set(genes) | set(g for g in tx.values() if g)
-    t_norm, g_norm = _norm_index(tx), _norm_index(all_genes)
+def _author_forms(aid):
+    """The author id, then the id without a peptide `.p` suffix (Phytozome)."""
+    forms = [aid]
+    p = PEP_SUFFIX.sub("", aid)
+    if p != aid:
+        forms.append(p)
+    return forms
+
+
+def build_tiers(gff):
+    """Lookup tiers, most specific first; each is (label, transcript index, gene index, key fn).
+
+    exact      the GFF ID itself
+    alias      any alias attribute value (Name, transcript_id, protein_id, ...)
+    prefix     aliases with a source prefix (transcript:, gene:, rna-, cds-, ...) removed
+    normalized prefix-stripped aliases with isoform/protein suffixes removed (normalize_id)
+    """
+    tx, genes = gff["tx"], set(gff["genes"]) | set(g for g in gff["tx"].values() if g)
+    exact_tx = {t: {t} for t in tx}
+    exact_gene = {g: {g} for g in genes}
+    alias_tx = dict(gff["tx_alias"])
+    for t in tx:
+        alias_tx.setdefault(t, set()).add(t)
+    alias_gene = dict(gff["gene_alias"])
+    for g in genes:
+        alias_gene.setdefault(g, set()).add(g)
+    prefix_tx, prefix_gene = _rekey(alias_tx, strip_prefix), _rekey(alias_gene, strip_prefix)
+
+    def norm(k):
+        return normalize_id(strip_prefix(k))
+    return [
+        ("exact", exact_tx, exact_gene, lambda a: [a]),
+        ("alias", alias_tx, alias_gene, _author_forms),
+        ("prefix", prefix_tx, prefix_gene, lambda a: [strip_prefix(f) for f in _author_forms(a)]),
+        ("normalized", _rekey(prefix_tx, normalize_id), _rekey(prefix_gene, normalize_id),
+         lambda a: [norm(a)]),
+    ]
+
+
+def resolve(aid, tiers):
+    """Return (label, kind 'tx'|'gene', sorted target IDs) for the first tier that hits, else None.
+
+    Within a tier a transcript hit beats a gene hit; more than one target means ambiguous.
+    """
+    for label, t_idx, g_idx, forms in tiers:
+        keys = forms(aid)
+        for idx, kind in ((t_idx, "tx"), (g_idx, "gene")):
+            for k in keys:
+                if k in idx:
+                    return label, kind, sorted(idx[k])
+    return None
+
+
+def author_checks(author, gff, ext, min_map):
+    tx = gff["tx"]
+    tiers = build_tiers(gff)
     # longest extracted isoform per gene
     longest = {}
     for t, seq in ext.items():
@@ -213,54 +317,54 @@ def author_checks(author, genes, tx, ext, min_map):
         if g and (g not in longest or len(seq) > len(ext[longest[g]])):
             longest[g] = t
     n_map = compared = identical = 0
-    ambiguous = []
+    ambiguous, unmapped = [], []
+    by_tier = Counter()
     for aid, aseq in author:
-        k = normalize_id(aid)
-        t = g = None
-        if aid in tx:                      # 1. exact transcript
-            t = aid
-        elif aid in all_genes:             # 2. exact gene
-            g = aid
-        elif k in t_norm:                  # 3. normalized transcript
-            t = t_norm[k][0]
-            if len(t_norm[k]) > 1:
-                ambiguous.append(aid)
-        elif k in g_norm:                  # 4. normalized gene
-            g = g_norm[k][0]
-            if len(g_norm[k]) > 1:
-                ambiguous.append(aid)
-        else:
+        hit = resolve(aid, tiers)
+        if hit is None:
+            unmapped.append(aid)
             continue
+        label, kind, targets = hit
         n_map += 1
-        if t is not None:
-            ref = t if t in ext else None
+        by_tier[label] += 1
+        if len(targets) > 1:
+            ambiguous.append(aid)
+        if kind == "tx":
+            ref = targets[0] if targets[0] in ext else None
         else:
-            ref = longest.get(g)
+            ref = longest.get(targets[0])
         if ref is not None:
             compared += 1
             identical += clean_seq(aseq) == clean_seq(ext[ref])
     n = len(author)
     rate = round(n_map / n, 4) if n else 0.0
-    checks = [check("author_protein_map_rate", "PASS" if rate >= min_map else "FAIL", rate,
-                    "%d/%d author proteins map to GFF transcript or gene IDs" % (n_map, n))]
+    msg = "%d/%d author proteins map to GFF transcript or gene IDs" % (n_map, n)
+    if n_map:
+        msg += " (%s)" % ", ".join("%s %d" % (t[0], by_tier[t[0]]) for t in tiers if by_tier[t[0]])
+    if unmapped:
+        msg += "; unmapped e.g. %s; GFF transcript IDs e.g. %s" % (
+            ", ".join(unmapped[:MAX_EXAMPLES]), ", ".join(sorted(tx)[:MAX_EXAMPLES]) or "none")
+    checks = [check("author_protein_map_rate", "PASS" if rate >= min_map else "FAIL", rate, msg)]
     afrac = round(len(ambiguous) / n, 4) if n else 0.0
     checks.append(check("author_protein_ambiguous_ids", "WARN" if afrac > 0.10 else "PASS", afrac,
-                        "%d author proteins resolved only via a normalized key shared by 2+ GFF IDs%s"
+                        "%d author proteins resolved only via a key shared by 2+ GFF IDs%s"
                         % (len(ambiguous), (": " + ", ".join(ambiguous[:MAX_EXAMPLES])) if ambiguous else "")))
     if compared:
         frac = round(identical / compared, 4)
         checks.append(check("author_protein_seq_identical", "PASS" if frac >= 0.90 else "WARN", frac,
-                            "identical %d/%d compared; %d mapped but not compared (non-extracted isoforms)"
-                            % (identical, compared, n_map - compared)))
+                            "identical %d/%d compared; %d mapped but not compared (no extracted "
+                            "protein for that transcript or gene)" % (identical, compared, n_map - compared)))
     else:
         checks.append(check("author_protein_seq_identical", "WARN", None,
                             "no author protein could be compared with an extracted protein; "
-                            "%d mapped but not compared (non-extracted isoforms)" % n_map))
+                            "%d mapped but not compared (no extracted protein for that transcript "
+                            "or gene)" % n_map))
     return checks
 
 
 def run_post(args):
-    genes, tx = gff_genes_transcripts(args.gff)
+    gff = read_post_gff(args.gff)
+    genes = gff["genes"]
     ext = dict(read_fasta_seqs(args.extracted_proteins))
     n_internal = sum(1 for s in ext.values() if "*" in s.rstrip("*"))
     frac = round(n_internal / len(ext), 4) if ext else 0.0
@@ -273,7 +377,7 @@ def run_post(args):
               "%d/%d extracted proteins contain an internal stop (report only)" % (n_internal, len(ext))),
     ]
     if args.author_proteins:
-        checks += author_checks(read_fasta_seqs(args.author_proteins), genes, tx, ext, args.min_protein_map)
+        checks += author_checks(read_fasta_seqs(args.author_proteins), gff, ext, args.min_protein_map)
     status = max((c["status"] for c in checks), key=SEVERITY.get)
     with open(args.out, "w") as fh:
         json.dump({"id": args.id, "stage": "post", "status": status, "checks": checks}, fh, indent=2)

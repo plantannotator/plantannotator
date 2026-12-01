@@ -1,0 +1,13 @@
+##gff-version 3
+NC_000001.1	RefSeq	gene	100	400	.	+	.	ID=gene-LOC100001;Dbxref=GeneID:100001;Name=LOC100001;gbkey=Gene;gene=LOC100001;gene_biotype=protein_coding
+NC_000001.1	Gnomon	mRNA	100	400	.	+	.	ID=rna-XM_000001.1;Parent=gene-LOC100001;Dbxref=GeneID:100001,GenBank:XM_000001.1;Name=XM_000001.1;gbkey=mRNA;gene=LOC100001;product=protein A;transcript_id=XM_000001.1
+NC_000001.1	Gnomon	exon	100	400	.	+	.	ID=exon-XM_000001.1-1;Parent=rna-XM_000001.1;gbkey=mRNA;gene=LOC100001;transcript_id=XM_000001.1
+NC_000001.1	Gnomon	CDS	100	198	.	+	0	ID=cds-XP_000001.1;Parent=rna-XM_000001.1;Dbxref=GeneID:100001;Name=XP_000001.1;gbkey=CDS;gene=LOC100001;product=protein A;protein_id=XP_000001.1
+NC_000001.1	Gnomon	CDS	300	398	.	+	0	ID=cds-XP_000001.1;Parent=rna-XM_000001.1;Dbxref=GeneID:100001;Name=XP_000001.1;gbkey=CDS;gene=LOC100001;product=protein A;protein_id=XP_000001.1
+NC_000001.1	RefSeq	gene	500	900	.	-	.	ID=gene-LOC100002;Name=LOC100002;gbkey=Gene;gene=LOC100002;gene_biotype=protein_coding
+NC_000001.1	Gnomon	mRNA	500	900	.	-	.	ID=rna-XM_000002.1;Parent=gene-LOC100002;Name=XM_000002.1;gbkey=mRNA;gene=LOC100002;transcript_id=XM_000002.1
+NC_000001.1	Gnomon	exon	500	900	.	-	.	ID=exon-XM_000002.1-1;Parent=rna-XM_000002.1;transcript_id=XM_000002.1
+NC_000001.1	Gnomon	CDS	600	890	.	-	0	ID=cds-XP_000002.1;Parent=rna-XM_000002.1;Name=XP_000002.1;gbkey=CDS;gene=LOC100002;protein_id=XP_000002.1
+NC_000001.1	Gnomon	mRNA	500	900	.	-	.	ID=rna-XM_000003.1;Parent=gene-LOC100002;Name=XM_000003.1;gbkey=mRNA;gene=LOC100002;transcript_id=XM_000003.1
+NC_000001.1	Gnomon	exon	500	900	.	-	.	ID=exon-XM_000003.1-1;Parent=rna-XM_000003.1;transcript_id=XM_000003.1
+NC_000001.1	Gnomon	CDS	600	860	.	-	0	ID=cds-XP_000003.1;Parent=rna-XM_000003.1;Name=XP_000003.1;gbkey=CDS;gene=LOC100002;protein_id=XP_000003.1

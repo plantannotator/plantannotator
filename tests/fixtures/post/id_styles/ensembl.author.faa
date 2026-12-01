@@ -1,0 +1,6 @@
+>AT1G01010.1 pep chromosome:TAIR10:1:100:400:1 gene:AT1G01010 transcript:AT1G01010.1 gene_biotype:protein_coding transcript_biotype:protein_coding gene_symbol:NAC001
+MKLVAAGT*
+>AT1G01020.1 pep chromosome:TAIR10:1:500:900:-1 gene:AT1G01020 transcript:AT1G01020.1 gene_biotype:protein_coding transcript_biotype:protein_coding gene_symbol:ARV1
+MSTPQRRW
+>AT1G01020.2 pep chromosome:TAIR10:1:500:900:-1 gene:AT1G01020 transcript:AT1G01020.2 gene_biotype:protein_coding transcript_biotype:protein_coding gene_symbol:ARV1
+MSTPQRK

@@ -1,0 +1,17 @@
+##gff-version 3
+1	araport11	gene	100	400	.	+	.	ID=gene:AT1G01010;Name=NAC001;biotype=protein_coding;gene_id=AT1G01010;logic_name=araport11
+1	araport11	mRNA	100	400	.	+	.	ID=transcript:AT1G01010.1;Parent=gene:AT1G01010;biotype=protein_coding;tag=Ensembl_canonical;transcript_id=AT1G01010.1
+1	araport11	exon	100	400	.	+	.	ID=AT1G01010.1.exon1;Parent=transcript:AT1G01010.1;Name=AT1G01010.1.exon1;exon_id=AT1G01010.1.exon1;rank=1
+1	araport11	CDS	100	198	.	+	0	ID=CDS:AT1G01010.1;Parent=transcript:AT1G01010.1;protein_id=AT1G01010.1
+1	araport11	CDS	300	398	.	+	0	ID=CDS:AT1G01010.1;Parent=transcript:AT1G01010.1;protein_id=AT1G01010.1
+1	araport11	gene	500	900	.	-	.	ID=gene:AT1G01020;Name=ARV1;biotype=protein_coding;gene_id=AT1G01020;logic_name=araport11
+1	araport11	mRNA	500	900	.	-	.	ID=transcript:AT1G01020.1;Parent=gene:AT1G01020;biotype=protein_coding;transcript_id=AT1G01020.1
+1	araport11	exon	500	900	.	-	.	ID=agat-exon-1;Parent=transcript:AT1G01020.1;Name=AT1G01020.1.exon1;rank=1
+1	araport11	CDS	600	890	.	-	0	ID=CDS:AT1G01020.1;Parent=transcript:AT1G01020.1;protein_id=AT1G01020.1
+1	AGAT	five_prime_UTR	891	900	.	-	.	ID=agat-five_prime_utr-1;Parent=transcript:AT1G01020.1;Name=AT1G01020.1.exon1;rank=1
+1	AGAT	three_prime_UTR	500	599	.	-	.	ID=agat-three_prime_utr-1;Parent=transcript:AT1G01020.1;Name=AT1G01020.1.exon1;rank=1
+1	araport11	mRNA	500	900	.	-	.	ID=transcript:AT1G01020.2;Parent=gene:AT1G01020;biotype=protein_coding;transcript_id=AT1G01020.2
+1	araport11	exon	500	900	.	-	.	ID=agat-exon-2;Parent=transcript:AT1G01020.2;Name=AT1G01020.2.exon1;rank=1
+1	araport11	CDS	600	860	.	-	0	ID=CDS:AT1G01020.2;Parent=transcript:AT1G01020.2;protein_id=AT1G01020.2
+1	AGAT	five_prime_UTR	861	900	.	-	.	ID=agat-five_prime_utr-2;Parent=transcript:AT1G01020.2;Name=AT1G01020.2.exon1;rank=1
+1	AGAT	three_prime_UTR	500	599	.	-	.	ID=agat-three_prime_utr-2;Parent=transcript:AT1G01020.2;Name=AT1G01020.2.exon1;rank=1
