@@ -1,0 +1,83 @@
+import json, subprocess, sys
+
+SCRIPT = "bin/check_duplicates.py"
+
+
+def run(tmp_path, rows, extra=(), header=False, raw=None, check=True):
+    table = tmp_path / "md5s.tsv"
+    if raw is None:
+        lines = (["id\tkind\tmd5"] if header else []) + ["\t".join(r) for r in rows]
+        raw = "\n".join(lines) + "\n"
+    table.write_text(raw)
+    out = tmp_path / "duplicates.json"
+    p = subprocess.run([sys.executable, SCRIPT, "--table", str(table), "--out", str(out), *extra],
+                       capture_output=True, text=True)
+    if check:
+        assert p.returncode == 0, p.stderr
+        return json.loads(out.read_text())
+    return p
+
+
+def test_no_duplicates_all_pass(tmp_path):
+    r = run(tmp_path, [("A", "fasta", "m1"), ("B", "fasta", "m2"), ("C", "fasta", "m3")])
+    assert r == {i: {"status": "PASS", "duplicates_with": []} for i in "ABC"}
+
+
+def test_same_fasta_fails_both(tmp_path):
+    r = run(tmp_path, [("A", "fasta", "m1"), ("B", "fasta", "m1"), ("C", "fasta", "m2")])
+    assert r["A"] == {"status": "FAIL", "duplicates_with": ["B:fasta"]}
+    assert r["B"] == {"status": "FAIL", "duplicates_with": ["A:fasta"]}
+    assert r["C"]["status"] == "PASS"
+
+
+def test_same_md5_different_kind_not_duplicate(tmp_path):
+    r = run(tmp_path, [("A", "fasta", "m1"), ("B", "protein", "m1")])
+    assert r["A"]["status"] == "PASS" and r["B"]["status"] == "PASS"
+    assert r["A"]["duplicates_with"] == [] and r["B"]["duplicates_with"] == []
+
+
+def test_allow_duplicate_downgrades_to_warn(tmp_path):
+    r = run(tmp_path, [("A", "gff", "m1"), ("B", "gff", "m1")], extra=["--allow-duplicate"])
+    assert r["A"]["status"] == "WARN" and r["B"]["status"] == "WARN"
+    assert r["A"]["duplicates_with"] == ["B:gff"]
+
+
+def test_haplotypes_with_different_sequences_pass(tmp_path):
+    r = run(tmp_path, [("H1", "fasta", "m1"), ("H2", "fasta", "m2"),
+                       ("H1", "gff", "g1"), ("H2", "gff", "g2")])
+    assert r["H1"]["status"] == "PASS" and r["H2"]["status"] == "PASS"
+
+
+def test_missing_protein_md5_ignored(tmp_path):
+    r = run(tmp_path, [("A", "fasta", "m1"), ("A", "protein", ""),
+                       ("B", "fasta", "m2"), ("B", "protein", "-")])
+    assert r["A"]["status"] == "PASS" and r["B"]["status"] == "PASS"
+    r = run(tmp_path, [("A", "protein", ""), ("B", "protein", ""),
+                       ("C", "protein", "-"), ("D", "protein", "-")])
+    assert all(v == {"status": "PASS", "duplicates_with": []} for v in r.values())
+    assert set(r) == set("ABCD")
+
+
+def test_same_sample_fasta_gff_equal_not_duplicate(tmp_path):
+    r = run(tmp_path, [("A", "fasta", "m1"), ("A", "gff", "m1")])
+    assert r["A"] == {"status": "PASS", "duplicates_with": []}
+
+
+def test_multiple_partners_across_kinds(tmp_path):
+    r = run(tmp_path, [("A", "fasta", "f1"), ("B", "fasta", "f1"),
+                       ("A", "gff", "g1"), ("C", "gff", "g1")])
+    assert r["A"] == {"status": "FAIL", "duplicates_with": ["B:fasta", "C:gff"]}
+    assert r["B"]["duplicates_with"] == ["A:fasta"]
+    assert r["C"]["duplicates_with"] == ["A:gff"]
+
+
+def test_header_and_blank_lines_tolerated(tmp_path):
+    raw = "id\tkind\tmd5\n\nA\tfasta\tm1\n\nB\tfasta\tm1\n\n"
+    r = run(tmp_path, None, raw=raw)
+    assert r["A"]["status"] == "FAIL"
+
+
+def test_malformed_lines_are_script_errors(tmp_path):
+    for raw in ("A\tfasta\n", "A\tbogus\tm1\n", "A\tfasta\tm1\textra\n"):
+        p = run(tmp_path, None, raw=raw, check=False)
+        assert p.returncode != 0 and p.stderr.strip()
