@@ -10,7 +10,10 @@ summarize: read status JSONs from every stage and write one TSV row per sample
     `duplicates:md5`; a FAIL stage without a FAIL check is `<stage>:status`), or
     `-`. A sample with no entry at all is FAIL `missing:status`. `--require`
     stages must exist for every sample (else `missing:<stage>`); `--require-if-pass`
-    stages must exist for every sample that is not already FAIL.
+    stages must exist for every sample that is not already FAIL. `--expect-outputs`
+    kinds must appear in `--done-file` (lines `<kind>:<id>`, one per finished
+    downstream output) for every sample that is not already FAIL, else
+    `missing:<kind>` (e.g. a per-sample task that crashed under errorStrategy ignore).
     Exit 1 after writing the TSV if any row is FAIL (unless --exit-zero).
 
 check: read a summarize TSV; print FAIL rows to stderr and exit 1 if there are any.
@@ -70,6 +73,19 @@ def summarize(args):
     entries = load_entries(args.jsons)
     required = [s for s in args.require.split(",") if s]
     required_if_pass = [s for s in args.require_if_pass.split(",") if s]
+    expected = [k for k in args.expect_outputs.split(",") if k]
+    done = set()
+    if args.done_file:
+        with open(args.done_file, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line:
+                    kind, _, sid = line.partition(":")
+                    if not sid:
+                        die("%s: expected <kind>:<id>, got %r" % (args.done_file, line))
+                    done.add((kind, sid))
+    elif expected:
+        die("--expect-outputs needs --done-file")
     extra = sorted(set(entries) - set(ids))
     if extra:
         sys.stderr.write("WARNING: status JSON for ids not in the samplesheet ignored: %s\n" % ", ".join(extra))
@@ -85,6 +101,8 @@ def summarize(args):
         missing = [s for s in required if s not in stages]
         if status != "FAIL" and not missing:
             missing = [s for s in required_if_pass if s not in stages]
+        if status != "FAIL" and not missing:
+            missing = [k for k in expected if (k, sid) not in done]
         if missing:
             status = "FAIL"
             failed += ["missing:%s" % s for s in missing]
@@ -125,6 +143,9 @@ def main(argv=None):
     s.add_argument("--require", default="", help="comma-separated stages every sample must have")
     s.add_argument("--require-if-pass", default="",
                    help="comma-separated stages every not-yet-FAIL sample must have")
+    s.add_argument("--done-file", help="finished downstream outputs, one `<kind>:<id>` per line")
+    s.add_argument("--expect-outputs", default="",
+                   help="comma-separated output kinds every not-yet-FAIL sample must have in --done-file")
     s.add_argument("--exit-zero", action="store_true", help="exit 0 even if a sample FAILs")
     s.add_argument("jsons", nargs="*")
     s.set_defaults(func=summarize)

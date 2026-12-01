@@ -158,3 +158,49 @@ def test_check_exit0_without_fail(tmp_path):
 def test_check_rejects_bad_header(tmp_path):
     p = check(tmp_path, "foo\tbar\n")
     assert p.returncode == 2
+
+
+def ok(sid):
+    return [("%s.raw.json" % sid, stage(sid, "raw", "PASS")), ("%s.post.json" % sid, stage(sid, "post", "PASS"))]
+
+
+def run_done(tmp_path, ids, objs, done_lines, expect="agat_stats,gfastats,sequences"):
+    done = tmp_path / "done.txt"
+    done.write_text("".join(l + "\n" for l in done_lines))
+    return summarize(tmp_path, ids, objs, extra=["--exit-zero", "--done-file", str(done), "--expect-outputs", expect])
+
+
+def test_expected_outputs_present_pass(tmp_path):
+    objs = ok("a") + [("duplicates.json", dups(a="PASS"))]
+    p, rows = run_done(tmp_path, ["a"], objs, ["agat_stats:a", "gfastats:a", "sequences:a"])
+    assert p.returncode == 0, p.stderr
+    assert rows[1] == "a\tPASS\t-"
+
+
+def test_missing_expected_output_of_passing_sample_fails(tmp_path):
+    # e.g. a crashed (errorStrategy ignore) GFASTATS or PUBLISH_SEQUENCES task
+    objs = ok("a") + ok("b") + [("duplicates.json", dups(a="PASS", b="PASS"))]
+    p, rows = run_done(tmp_path, ["a", "b"], objs, ["agat_stats:a", "sequences:a", "agat_stats:b", "gfastats:b", "sequences:b"])
+    assert rows[1:] == ["a\tFAIL\tmissing:gfastats", "b\tPASS\t-"]
+
+
+def test_expected_outputs_not_required_from_failed_sample(tmp_path):
+    objs = [("a.raw.json", stage("a", "raw", "FAIL", [("c", "FAIL")])), ("duplicates.json", dups(a="PASS"))]
+    p, rows = run_done(tmp_path, ["a"], objs, [])
+    assert rows[1] == "a\tFAIL\traw:c"
+
+
+def test_ids_with_colon_in_done_file(tmp_path):
+    objs = ok("x:1") + [("duplicates.json", {"x:1": {"status": "PASS", "duplicates_with": []}})]
+    p, rows = run_done(tmp_path, ["x:1"], objs, ["agat_stats:x:1", "gfastats:x:1", "sequences:x:1"])
+    assert rows[1] == "x:1\tPASS\t-"
+
+
+def test_crash_before_post_gives_missing_post_not_outputs(tmp_path):
+    objs = [("a.raw.json", stage("a", "raw", "PASS")), ("duplicates.json", dups(a="PASS"))]
+    p, rows = run_done(tmp_path, ["a"], objs, [])
+    p2, rows2 = summarize(tmp_path, ["a"], objs, extra=["--exit-zero", "--require", "raw,duplicates",
+                                                          "--require-if-pass", "post",
+                                                          "--done-file", str(tmp_path / "done.txt"),
+                                                          "--expect-outputs", "agat_stats,gfastats,sequences"])
+    assert rows2[1] == "a\tFAIL\tmissing:post"

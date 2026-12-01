@@ -59,7 +59,7 @@ workflow INPUT_QC {
 
     def ch_branched = ch_input
         .map { meta, fasta, gff, protein -> [ meta.id, meta, fasta, gff, protein ] }
-        .join(ch_gate, failOnMismatch: true, failOnDuplicate: true)
+        .join(ch_gate, failOnMismatch: true, failOnDuplicate: true)  // gate processes never ignore errors
         .map { _id, meta, fasta, gff, protein, status -> [ meta, fasta, gff, protein, status ] }
         .branch { _meta, _fasta, _gff, _protein, status ->
             pass: status != 'FAIL'
@@ -79,12 +79,14 @@ workflow INPUT_QC {
     def ch_fasta_plain = ch_fasta.plain.mix(GUNZIP_FASTA.out.fasta)
 
     // Always normalize the GFF (adds missing gene/mRNA parents, e.g. CDS-only models).
+    // Per-sample processes from here on use errorStrategy 'ignore' (conf/modules.config): a sample
+    // whose task crashes drops out of the joins below and FINAL_STATUS reports it (missing:<stage>).
     AGAT_CONVERTSPGXF2GXF(ch_pass_raw.map { meta, _fasta, gff, _protein -> [ meta, gff ] })
 
     def ch_pass = ch_pass_raw
         .map { meta, _fasta, _gff, protein -> [ meta.id, meta, protein ] }
-        .join(ch_fasta_plain.map { meta, fasta -> [ meta.id, fasta ] }, failOnMismatch: true, failOnDuplicate: true)
-        .join(AGAT_CONVERTSPGXF2GXF.out.output_gff.map { meta, gff -> [ meta.id, gff ] }, failOnMismatch: true, failOnDuplicate: true)
+        .join(ch_fasta_plain.map { meta, fasta -> [ meta.id, fasta ] }, failOnDuplicate: true)
+        .join(AGAT_CONVERTSPGXF2GXF.out.output_gff.map { meta, gff -> [ meta.id, gff ] }, failOnDuplicate: true)
         .map { _id, meta, protein, fasta, gff -> [ meta, fasta, gff, protein ] }
 
     AGAT_SPSTATISTICS(ch_pass.map { meta, _fasta, gff, _protein -> [ meta, gff ] })

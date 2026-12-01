@@ -55,13 +55,15 @@ workflow PLANTANNOTATOR {
         .mix(PREPARE_SEQUENCES.out.status.map { _meta, json -> json })
         .toList()
     def ch_sample_ids = ch_samplesheet.map { meta, _fasta, _gff, _protein -> meta.id }.toList()
-    def ch_done = INPUT_QC.out.agat_stats
-        .mix(INPUT_QC.out.gfastats)
-        .mix(PREPARE_SEQUENCES.out.proteins_for_annotation)
-        .mix(PREPARE_SEQUENCES.out.cds)
-        .mix(PREPARE_SEQUENCES.out.proteins_longest)
-        .mix(PREPARE_SEQUENCES.out.clean_reports)
-        .map { meta, _file -> meta.id }
+    // `<kind>:<id>` per finished output. FINAL_STATUS requires agat_stats, gfastats and sequences
+    // for every sample that is not already FAIL, so a crashed (ignored) task becomes missing:<kind>.
+    def ch_done = INPUT_QC.out.agat_stats.map { meta, _f -> "agat_stats:${meta.id}" }
+        .mix(INPUT_QC.out.gfastats.map { meta, _f -> "gfastats:${meta.id}" })
+        .mix(PREPARE_SEQUENCES.out.proteins_for_annotation.map { meta, _f -> "sequences:${meta.id}" })
+        .mix(PREPARE_SEQUENCES.out.cds.map { meta, _f -> "cds:${meta.id}" })
+        .mix(PREPARE_SEQUENCES.out.proteins_longest.map { meta, _f -> "proteins_longest:${meta.id}" })
+        .mix(PREPARE_SEQUENCES.out.clean_reports.map { meta, _f -> "clean_report:${meta.id}" })
+        .map { s -> s.toString() }
         .toList()
     FINAL_STATUS(ch_status_jsons, ch_sample_ids, ch_done)
     ch_versions = ch_versions.mix(FINAL_STATUS.out.versions)

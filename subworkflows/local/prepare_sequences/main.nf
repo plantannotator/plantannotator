@@ -33,7 +33,7 @@ workflow PREPARE_SEQUENCES {
     // joined channel with multiMap so GFF and FASTA stay paired per sample.
     def ch_extract = AGAT_SPKEEPLONGESTISOFORM.out.gff
         .map { meta, gff -> [ meta.id, meta, gff ] }
-        .join(ch_in.map { meta, fasta, _gff, _protein -> [ meta.id, fasta ] }, failOnMismatch: true, failOnDuplicate: true)
+        .join(ch_in.map { meta, fasta, _gff, _protein -> [ meta.id, fasta ] }, failOnDuplicate: true)
         .multiMap { _id, meta, gff, fasta ->
             gff:   [ meta, gff ]
             fasta: fasta
@@ -50,7 +50,7 @@ workflow PREPARE_SEQUENCES {
     // Post check: normalized (all-isoform) GFF + uncleaned extracted protein + author protein or [].
     def ch_post_in = ch_in
         .map { meta, _fasta, gff, protein -> [ meta.id, meta, gff, protein ] }
-        .join(AGAT_EXTRACT_PROTEIN.out.fasta.map { meta, faa -> [ meta.id, faa ] }, failOnMismatch: true, failOnDuplicate: true)
+        .join(AGAT_EXTRACT_PROTEIN.out.fasta.map { meta, faa -> [ meta.id, faa ] }, failOnDuplicate: true)
         .map { _id, meta, gff, protein, faa -> [ meta, gff, faa, protein ] }
     CHECK_INPUT_POST(ch_post_in, params.qc_min_protein_map)
     ch_versions = ch_versions.mix(CHECK_INPUT_POST.out.versions.first())

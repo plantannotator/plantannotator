@@ -150,4 +150,29 @@ nextflow_pipeline {
             assert path("$outputDir/pipeline_info/sample_status.tsv").readLines().contains("author\tPASS\t-")
         }
     }
+
+    test("a sample whose AGAT task crashes after the gate stops alone; status still written") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_crash.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = new File("${fix}/samplesheet_crash.csv").text.replace('@FIX@', fix)
+                input = sheet.absolutePath
+            }
+        }
+        then {
+            // agat_crash passes the raw check; AGAT_CONVERTSPGXF2GXF dies on its CDS phase 'x'
+            assert workflow.failed
+            assert path("$outputDir/agat_crash/qc/agat_crash.raw_check.json").json.status == 'PASS'
+            assert path("$outputDir/good/sequences/good.protein.annotation.faa").exists()
+            assert path("$outputDir/good/sequences/good.cds.fna").exists()
+            assert !path("$outputDir/agat_crash/sequences").exists()
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st == ["id\tstatus\tfailed_checks", "agat_crash\tFAIL\tmissing:post", "good\tPASS\t-"]
+            // the run is failed by FINAL_STATUS_EXIT at the end, not aborted by the AGAT crash
+            assert workflow.stdout.any { it.contains('FINAL_STATUS_EXIT') }
+        }
+    }
 }

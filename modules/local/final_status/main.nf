@@ -9,7 +9,7 @@ process FINAL_STATUS {
     input:
     path(jsons, stageAs: 'status/*')   // raw, duplicates, post (later: metrics) status JSONs
     val ids                             // every samplesheet id
-    val done                            // collected downstream outputs: only orders this process last
+    val done                            // `<kind>:<id>` for every finished downstream output; also orders this process last
 
     output:
     path "sample_status.tsv", emit: tsv
@@ -23,10 +23,12 @@ process FINAL_STATUS {
     def args = task.ext.args ?: ''
     """
     printf '%s\\n' ${ids.join(' ')} > ids.txt   # samplesheet ids cannot contain spaces
+    printf '%s\\n' ${done.join(' ')} > done.txt
 
     final_status.py summarize \\
         --ids-file ids.txt \\
         --out sample_status.tsv \\
+        --done-file done.txt \\
         --exit-zero \\
         ${args} \\
         status/*

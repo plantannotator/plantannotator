@@ -20,6 +20,8 @@ Samples (files written next to this script):
              cds_only.expected.clean.faa holds the proteins a correct repair must yield
   author     full model plus an author protein FASTA (ids `<tx>.p1`, trailing `*`);
              author.expected.clean.faa is what CLEAN_PROTEINS must produce from it
+  agat_crash full model but every CDS phase is `x`: passes the raw check, makes AGAT 1.6.1
+             agat_convert_sp_gxf2gxf.pl die (exit 25) -> tests per-sample crash isolation
   author_unmapped.protein.faa  author proteins whose ids match nothing in author.gff3
              (post-check map rate 0 -> FAIL); used with author.fa/author.gff3
 """
@@ -91,7 +93,7 @@ def fasta_text(records, width=60):
     return "".join(out)
 
 
-def gff_text(prefix="", rename=None, cds_only=False):
+def gff_text(prefix="", rename=None, cds_only=False, cds_phase="0"):
     rename = rename or {}
     lines = ["##gff-version 3\n"]
     for gene, seqid, strand, ex1, ex2 in LAYOUT:
@@ -113,8 +115,8 @@ def gff_text(prefix="", rename=None, cds_only=False):
                 lines.append("%s\tfix\texon\t%d\t%d\t.\t%s\t.\tID=%s.exon%d;Parent=%s\n"
                              % (sid, a, b, strand, tid, k, tid))
             for k, (a, b) in enumerate(ex, 1):
-                lines.append("%s\tfix\tCDS\t%d\t%d\t.\t%s\t0\tID=%s.cds%d;Parent=%s\n"
-                             % (sid, a, b, strand, tid, k, tid))
+                lines.append("%s\tfix\tCDS\t%d\t%d\t.\t%s\t%s\tID=%s.cds%d;Parent=%s\n"
+                             % (sid, a, b, strand, cds_phase, tid, k, tid))
     return "".join(lines)
 
 
@@ -135,7 +137,7 @@ def genome_fasta(genome):
 
 
 def main():
-    seeds = {"good": 1, "bad_seqid": 2, "dup": 3, "cds_only": 4, "author": 5, "gz": 6}
+    seeds = {"good": 1, "bad_seqid": 2, "dup": 3, "cds_only": 4, "author": 5, "gz": 6, "agat_crash": 7}
     genomes = {k: build(v) for k, v in seeds.items()}
 
     write("good.fa", genome_fasta(genomes["good"]))
@@ -147,6 +149,8 @@ def main():
     for d in ("dupA", "dupB"):
         write(d + ".fa", genome_fasta(genomes["dup"]))
         write(d + ".gff3", gff_text("dup_"))
+    write("agat_crash.fa", genome_fasta(genomes["agat_crash"]))
+    write("agat_crash.gff3", gff_text("crash_", cds_phase="x"))
     write("cds_only.fa", genome_fasta(genomes["cds_only"]))
     write("cds_only.gff3", gff_text("co_", cds_only=True))
     g = genomes["cds_only"]
@@ -170,6 +174,7 @@ def main():
         "samplesheet_mixed.csv": ["good", "bad_seqid", "dupA", "dupB"],
         "samplesheet_dup.csv": ["dupA", "dupB"],
         "samplesheet_cds_only.csv": ["cds_only"],
+        "samplesheet_crash.csv": ["good", "agat_crash"],
     }
     for name, ids in sheets.items():
         write(name, "id,fasta,gff,protein\n" + "".join(
