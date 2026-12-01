@@ -1,2 +1,2 @@
 id,fasta,gff,protein
-test_genome,test_data/genome.fa,test_data/annotation.gff3,
+test_genome,test_data/genome.fa.gz,test_data/annotation.gff3.gz,test_data/proteins.faa.gz

@@ -47,15 +47,19 @@ Once you have made your changes, run the pipeline with nf-test to test them loca
 For additional information, use the `--verbose` flag to view the Nextflow console log output.
 
 ```bash
-nf-test test --tag test --profile +docker --verbose
+# whole suite (pipeline, subworkflow and module tests) in one command; Python unit tests separately
+NXF_VER=25.10.4 nf-test test --profile docker
+pytest tests/bin
+
+# the end-to-end test on the Arabidopsis test dataset (assets/test_data/README.md) alone
+NXF_VER=25.10.4 nf-test test tests/default.nf.test --profile test,docker   # or test,singularity
 ```
+
+`tests/default.nf.test` loads `conf/test.config` itself, so it also runs under a plain
+`--profile docker`. Everything runs offline: BUSCO and compleasm use committed lineage subsets.
 
 If you have added new functionality, ensure you update the test assertions in the `.nf.test` files in the `tests/` directory.
-Update the snapshots with the following command:
-
-```bash
-nf-test test --tag test --profile +docker --verbose --update-snapshots
-```
+Update the snapshots by adding `--update-snapshot` to the command above.
 
 When you create a pull request with changes, GitHub Actions will run automatic tests.
 Pull requests are typically reviewed when these tests are passing.

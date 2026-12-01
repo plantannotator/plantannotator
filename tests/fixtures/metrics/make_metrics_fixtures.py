@@ -78,20 +78,24 @@ def filter_lines(src, dst, keep):
                 fout.write(line)
 
 
-def make_lineage(src, out_root):
-    wanted = set(MINI_BUSCOS)
+def make_lineage(src, out_root, name=MINI, buscos=MINI_BUSCOS):
+    """Write the subset `name` of lineage `src` holding `buscos` into `out_root` (both layouts).
+
+    Also used by assets/test_data/make_test_lineage.py for the `-profile test` lineage.
+    """
+    wanted = set(buscos)
     if os.path.exists(out_root):
         shutil.rmtree(out_root)
-    lin = os.path.join(out_root, "lineages", MINI)
+    lin = os.path.join(out_root, "lineages", name)
     for sub in ("hmms", "prfl", "info"):
         os.makedirs(os.path.join(lin, sub))
-    for b in MINI_BUSCOS:
+    for b in buscos:
         shutil.copyfile(os.path.join(src, "hmms", b + ".hmm"), os.path.join(lin, "hmms", b + ".hmm"))
         shutil.copyfile(os.path.join(src, "prfl", b + ".prfl"), os.path.join(lin, "prfl", b + ".prfl"))
     with open(os.path.join(src, "dataset.cfg")) as fh:
         cfg = fh.read().splitlines()
-    cfg = ["name=%s" % MINI if l.startswith("name=") else
-           "number_of_BUSCOs=%d" % len(MINI_BUSCOS) if l.startswith("number_of_BUSCOs=") else l
+    cfg = ["name=%s" % name if l.startswith("name=") else
+           "number_of_BUSCOs=%d" % len(buscos) if l.startswith("number_of_BUSCOs=") else l
            for l in cfg]
     with open(os.path.join(lin, "dataset.cfg"), "w") as fh:
         fh.write("\n".join(cfg) + "\n")
@@ -101,9 +105,9 @@ def make_lineage(src, out_root):
     filter_lines(os.path.join(src, "info", "ogs.id.info"), os.path.join(lin, "info", "ogs.id.info"),
                  lambda line: line.rstrip("\n").split("\t")[-1] in wanted)
     shutil.copyfile(os.path.join(src, "info", "species.info"), os.path.join(lin, "info", "species.info"))
-    for name in ("ancestral", "ancestral_variants"):
-        recs = [r for r in read_fasta(os.path.join(src, name)) if busco_of(r[0]) in wanted]
-        write_fasta(os.path.join(lin, name), recs)
+    for fname in ("ancestral", "ancestral_variants"):
+        recs = [r for r in read_fasta(os.path.join(src, fname)) if busco_of(r[0]) in wanted]
+        write_fasta(os.path.join(lin, fname), recs)
     refseq = [r for r in read_fasta(os.path.join(src, "refseq_db.faa.gz"), gzip.open) if busco_of(r[0]) in wanted]
     raw = "".join(">%s\n%s\n" % r for r in refseq).encode()
     with open(os.path.join(lin, "refseq_db.faa.gz"), "wb") as fh:
@@ -111,13 +115,13 @@ def make_lineage(src, out_root):
             gz.write(raw)
     # compleasm layout: <L>/<lineage>/ + <lineage>.done, cached file_versions.tsv, and the
     # markers that stop it from fetching the default eukaryota lineage and placement files.
-    os.symlink(os.path.join("lineages", MINI), os.path.join(out_root, MINI))
-    for marker in (MINI + ".done", "eukaryota_odb12.done", "placement_files.done"):
+    os.symlink(os.path.join("lineages", name), os.path.join(out_root, name))
+    for marker in (name + ".done", "eukaryota_odb12.done", "placement_files.done"):
         open(os.path.join(out_root, marker), "w").close()
     os.makedirs(os.path.join(out_root, "placement_files"))
     open(os.path.join(out_root, "placement_files", ".gitkeep"), "w").close()
     with open(os.path.join(out_root, "file_versions.tsv"), "w") as fh:
-        fh.write("%s\t2026-05-22\t%s\tEukaryota\tlineages\n" % (MINI, hashlib.md5(raw).hexdigest()))
+        fh.write("%s\t2026-05-22\t%s\tEukaryota\tlineages\n" % (name, hashlib.md5(raw).hexdigest()))
     return {busco_of(n): s for n, s in read_fasta(os.path.join(lin, "ancestral"))}
 
 

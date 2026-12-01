@@ -3,6 +3,10 @@ nextflow_pipeline {
     name "Test pipeline"
     script "../main.nf"
     tag "pipeline"
+    // Load the test profile's config file directly: a CLI `--profile docker` (whole suite) replaces
+    // nf-test.config's `profile "test"`, and a suite-level `profile` is cleared by it as well.
+    // `--profile test,docker` loads it twice, which is harmless.
+    config "../conf/test.config"
 
     test("-profile test") {
 
@@ -13,12 +17,33 @@ nextflow_pipeline {
         }
 
         then {
+            // Expected protein count, computed from the input GFF (not from pipeline output):
+            // genes with at least one mRNA that has a CDS.
+            def gffLines = new java.util.zip.GZIPInputStream(new FileInputStream("${projectDir}/assets/test_data/annotation.gff3.gz")).text
+                .readLines().findAll { l -> !l.startsWith('#') && l.split('\t').size() == 9 }
+            def attr = { String col9, String key -> col9.split(';').find { kv -> kv.startsWith(key + '=') }?.substring(key.size() + 1) }
+            def genes = gffLines.findAll { l -> l.split('\t')[2] == 'gene' }.collect { l -> attr(l.split('\t')[8], 'ID') } as Set
+            def mrnaGene = gffLines.findAll { l -> l.split('\t')[2] == 'mRNA' }
+                .collectEntries { l -> def c = l.split('\t')[8]; [ (attr(c, 'ID')): attr(c, 'Parent') ] }
+            def codingGenes = gffLines.findAll { l -> l.split('\t')[2] == 'CDS' }
+                .collect { l -> mrnaGene[attr(l.split('\t')[8], 'Parent')] }.findAll { g -> g in genes } as Set
+            def countSeqs = { String f -> new File(f).readLines().count { l -> l.startsWith('>') } }
+            def seqDir = "${params.outdir}/test_genome/sequences"
+            def post = path("${params.outdir}/test_genome/qc/test_genome.post_check.json").json
+            def postCheck = { String name -> post.checks.find { c -> c.name == name } }
+
             // stable_path: All files + folders in ${params.outdir}/ with a stable path (including file name)
             def stable_path = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
             // stable_content: All files in ${params.outdir}/ with stable content
             def stable_content = getAllFilesFromDir(params.outdir, ignoreFile: 'tests/.nftignore')
             assert workflow.success
             assertAll(
+                { assert codingGenes.size() == 400 },
+                { assert countSeqs("${seqDir}/test_genome.protein.annotation.faa") == codingGenes.size() },
+                { assert countSeqs("${seqDir}/test_genome.protein.longest.faa") == codingGenes.size() },
+                { assert post.status == 'PASS' },
+                { assert postCheck('author_protein_map_rate').value == 1.0 },
+                { assert path("${params.outdir}/pipeline_info/sample_status.tsv").readLines()[1].startsWith('test_genome\t') },
                 { assert snapshot(
                     // pipeline versions.yml file for multiqc from which Nextflow version is removed because we test pipelines on multiple Nextflow versions
                     removeNextflowVersion("$outputDir/pipeline_info/plantannotator_software_mqc_versions.yml"),
