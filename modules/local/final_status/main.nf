@@ -22,7 +22,7 @@ process FINAL_STATUS {
     // Always exits 0 so the TSV is published; FINAL_STATUS_EXIT turns a FAIL row into a non-zero run.
     def args = task.ext.args ?: ''
     """
-    printf '%s\\n' ${ids.join(' ')} > ids.txt   # samplesheet ids cannot contain spaces
+    printf '%s\\n' ${ids.join(' ')} > ids.txt   # the schema allows only letters, digits, '.', '_', '-' in ids
     printf '%s\\n' ${done.join(' ')} > done.txt
 
     final_status.py summarize \\

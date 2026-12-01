@@ -1,0 +1,54 @@
+nextflow_pipeline {
+
+    name "Pipeline: samplesheet id validation"
+    script "../main.nf"
+    tag "pipeline"
+    tag "pipeline_input_ids"
+
+    // Ids end up in shell commands and in <outdir>/<id>/: anything outside [A-Za-z0-9._-]
+    // (or starting with '.' / '-') must be rejected by the schema before any task runs.
+    test("ids with shell or path characters are rejected before any task runs") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_bad_ids.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\n" +
+                    ['Vpla(H1)', 'a/b', '..', 'x*', '.hidden', '-dash'].collect { id ->
+                        "${id},${fix}/good.fa,${fix}/good.gff3,\n"
+                    }.join('')
+                input = sheet.absolutePath
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.trace.tasks().size() == 0
+            def out = (workflow.stdout + workflow.stderr).join('\n')
+            assert out.contains('Genome id must start with a letter or digit')
+            for (id in ['Vpla(H1)', 'a/b', '..', 'x*', '.hidden', '-dash']) {
+                assert out.contains("(${id})"), "id ${id} not reported"
+            }
+        }
+    }
+
+    test("ids with letters, digits, '.', '_' and '-' are accepted") {
+        options "-stub"
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_ok_ids.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\n" +
+                    "Vpla_H1.v2-hap1,${fix}/good.fa,${fix}/good.gff3,\n" +
+                    "2b,${fix}/author.fa,${fix}/author.gff3,\n"
+                input = sheet.absolutePath
+            }
+        }
+        then {
+            assert workflow.trace.tasks().size() > 0
+            assert path("$outputDir/pipeline_info/sample_status.tsv").exists()
+        }
+    }
+}

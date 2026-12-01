@@ -28,12 +28,12 @@ genome_A,genome_A.fa.gz,genome_A.gff3.gz,genome_A.faa
 genome_B,genome_B.fasta,genome_B.gff3,
 ```
 
-| Column    | Description                                                                                         |
-| --------- | --------------------------------------------------------------------------------------------------- |
-| `id`      | Required. Unique genome identifier, no spaces.                                                      |
-| `fasta`   | Required. Genome assembly FASTA (`.fa`, `.fasta`, `.fna`; may be gzipped).                          |
-| `gff`     | Required. Gene annotation (`.gff`, `.gff3`; may be gzipped).                                        |
-| `protein` | Optional. Protein FASTA (`.fa`, `.faa`, `.fasta`, `.pep`; may be gzipped). Leave empty if not given. |
+| Column    | Description                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------ |
+| `id`      | Required. Unique genome identifier: letters, digits, `.`, `_`, `-`; must start with a letter or digit. |
+| `fasta`   | Required. Genome assembly FASTA (`.fa`, `.fasta`, `.fna`; may be gzipped).                             |
+| `gff`     | Required. Gene annotation (`.gff`, `.gff3`; may be gzipped).                                           |
+| `protein` | Optional. Protein FASTA (`.fa`, `.faa`, `.fasta`, `.pep`; may be gzipped). Leave empty if not given.   |
 
 Relative paths are resolved against the location of the samplesheet.
 
