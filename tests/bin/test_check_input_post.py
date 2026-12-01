@@ -1,0 +1,116 @@
+import json, subprocess, sys, pathlib, importlib.util
+F = pathlib.Path(__file__).parents[1] / "fixtures" / "post"
+_spec = importlib.util.spec_from_file_location(
+    "check_input", pathlib.Path(__file__).parents[2] / "bin" / "check_input.py")
+ci = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ci)
+
+
+def gff_text(genes):
+    """genes: list of (gene_id, transcript_id)."""
+    s = "##gff-version 3\n"
+    for g, t in genes:
+        s += "chr1\tAGAT\tgene\t1\t300\t.\t+\t.\tID=%s\n" % g
+        s += "chr1\tAGAT\tmRNA\t1\t300\t.\t+\t.\tID=%s;Parent=%s\n" % (t, g)
+        s += "chr1\tAGAT\texon\t1\t300\t.\t+\t.\tID=%s.e1;Parent=%s\n" % (t, t)
+        s += "chr1\tAGAT\tCDS\t1\t300\t.\t+\t0\tID=%s.c1;Parent=%s\n" % (t, t)
+    return s
+
+
+def faa(d):
+    return "".join(">%s\n%s\n" % (k, v) for k, v in d.items())
+
+
+def run(tmp_path, gff, ext, author=None, min_map="0.90"):
+    (tmp_path / "g.gff3").write_text(gff)
+    (tmp_path / "e.faa").write_text(ext)
+    cmd = [sys.executable, "bin/check_input.py", "post", "--id", "t",
+           "--gff", str(tmp_path / "g.gff3"), "--extracted-proteins", str(tmp_path / "e.faa"),
+           "--min-protein-map", min_map, "--out", str(tmp_path / "o.json")]
+    if author is not None:
+        (tmp_path / "a.faa").write_text(author)
+        cmd += ["--author-proteins", str(tmp_path / "a.faa")]
+    subprocess.run(cmd, check=True)
+    return json.loads((tmp_path / "o.json").read_text())
+
+
+def check(r, name): return next(c for c in r["checks"] if c["name"] == name)
+
+
+def test_post_pass_without_author(tmp_path):
+    r = run(tmp_path, (F / "good.gff3").read_text(), (F / "good.faa").read_text())
+    assert r["status"] == "PASS" and r["stage"] == "post"
+    assert not any(c["name"].startswith("author_") for c in r["checks"])
+    assert check(r, "n_genes")["value"] == 1
+    assert check(r, "internal_stop_fraction")["status"] == "PASS"
+    assert "feature_inventory" not in r and "gff_model" not in r
+
+
+def test_zero_genes_fails(tmp_path):
+    r = run(tmp_path, "##gff-version 3\n", faa({"t1": "MK"}))
+    assert r["status"] == "FAIL" and check(r, "n_genes")["status"] == "FAIL"
+
+
+def test_zero_extracted_fails(tmp_path):
+    r = run(tmp_path, gff_text([("g1", "g1.1")]), "")
+    assert check(r, "n_extracted_proteins")["status"] == "FAIL"
+
+
+def test_internal_stop_fraction_reported(tmp_path):
+    r = run(tmp_path, gff_text([("g1", "t1"), ("g2", "t2")]), faa({"t1": "MK*L", "t2": "MKL"}))
+    c = check(r, "internal_stop_fraction")
+    assert c["value"] == 0.5 and c["status"] == "PASS"
+
+
+def test_author_suffix_variants_map(tmp_path):
+    gff = gff_text([("G1", "g1"), ("G2", "g2-RA"), ("G3", "g3")])
+    ext = faa({"g1": "MKL", "g2-RA": "MKL", "g3": "MKL"})
+    auth = faa({"g1.p1": "MKL", "g2-PA": "MKL", "g3.1": "MKL"})
+    r = run(tmp_path, gff, ext, auth)
+    assert check(r, "author_protein_map_rate")["value"] == 1.0
+    assert r["status"] == "PASS"
+
+
+def test_author_trailing_star_ignored_in_seq_compare(tmp_path):
+    r = run(tmp_path, gff_text([("g1", "t1")]), faa({"t1": "MKL"}), faa({"t1": "MKL*"}))
+    assert check(r, "author_protein_seq_identical")["value"] == 1.0
+
+
+def test_low_map_rate_fails(tmp_path):
+    ids = ["t%d" % i for i in range(10)]
+    gff = gff_text([("g%d" % i, t) for i, t in enumerate(ids)])
+    ext = faa({t: "MKL" for t in ids})
+    auth = faa({**{t: "MKL" for t in ids[:5]}, **{"zz%d" % i: "MKL" for i in range(5)}})
+    r = run(tmp_path, gff, ext, auth)
+    c = check(r, "author_protein_map_rate")
+    assert c["value"] == 0.5 and c["status"] == "FAIL"
+
+
+def test_seq_mismatch_warns(tmp_path):
+    ids = ["t%d" % i for i in range(10)]
+    gff = gff_text([("g%d" % i, t) for i, t in enumerate(ids)])
+    ext = faa({t: "MKL" for t in ids})
+    auth = faa({t: ("MKL" if i < 5 else "MAA") for i, t in enumerate(ids)})
+    r = run(tmp_path, gff, ext, auth)
+    assert check(r, "author_protein_map_rate")["status"] == "PASS"
+    assert check(r, "author_protein_seq_identical")["status"] == "WARN"
+    assert r["status"] == "WARN"
+
+
+def test_author_maps_to_gene_level(tmp_path):
+    r = run(tmp_path, gff_text([("geneA", "rna-XYZ")]), faa({"rna-XYZ": "MKL"}), faa({"geneA": "MKL"}))
+    assert check(r, "author_protein_map_rate")["value"] == 1.0
+    assert check(r, "author_protein_seq_identical")["value"] == 1.0
+
+
+def test_nothing_comparable_warns_null(tmp_path):
+    # maps (gene exists) but its transcript has no extracted protein
+    r = run(tmp_path, gff_text([("g1", "t1"), ("g2", "t2")]), faa({"t2": "MKL"}), faa({"g1": "MKL"}))
+    c = check(r, "author_protein_seq_identical")
+    assert c["value"] is None and c["status"] == "WARN"
+
+
+def test_normalize_id_units():
+    for a, b in [("g1.p1", "g1"), ("g2-PA", "g2"), ("g2-RA", "g2"), ("g3.1", "g3"),
+                 ("g1.1.p1", "g1"), ("AT1G01010.1", "AT1G01010"), ("geneX", "geneX")]:
+        assert ci.normalize_id(a) == b

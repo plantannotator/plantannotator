@@ -3,6 +3,7 @@
 
 Subcommands:
   raw   check a raw genome FASTA + GFF3 pair (first QC gate)
+  post  check normalized GFF3 + extracted proteins (+ optional author proteins)
 
 The script always exits 0 after writing its JSON report; a non-zero exit means
 the script itself failed (e.g. unreadable or corrupt input), which is a
@@ -12,6 +13,7 @@ streamed so only {seqid: length} is kept in memory.
 import argparse
 import gzip
 import json
+import re
 import sys
 from collections import Counter
 
@@ -136,6 +138,132 @@ def run_raw(args):
     return 0
 
 
+SUFFIX_RULES = [re.compile(r"\.p\d+$"), re.compile(r"-P[A-Z]$"),
+                re.compile(r"-R[A-Z]$"), re.compile(r"\.\d+$")]
+
+
+def normalize_id(s):
+    """Strip isoform/protein suffixes; each rule applied once, in order."""
+    for rx in SUFFIX_RULES:
+        s = rx.sub("", s)
+    return s
+
+
+def read_fasta_seqs(path):
+    """Return [(id, seq)] in file order (id = first header token)."""
+    out, cur, buf = [], None, []
+    with open_text(path) as fh:
+        for line in fh:
+            line = line.rstrip("\r\n")
+            if line.startswith(">"):
+                if cur is not None:
+                    out.append((cur, "".join(buf)))
+                parts = line[1:].split()
+                cur, buf = (parts[0] if parts else ""), []
+            elif cur is not None:
+                buf.append(line.strip())
+    if cur is not None:
+        out.append((cur, "".join(buf)))
+    return out
+
+
+def gff_genes_transcripts(path):
+    """Return (gene_ids list, {transcript_id: gene_id or None}) from gene/mRNA/transcript."""
+    genes, tx = [], {}
+    with open_text(path) as fh:
+        for line in fh:
+            line = line.rstrip("\r\n")
+            if line.startswith("##FASTA"):
+                break
+            if not line.strip() or line.startswith("#"):
+                continue
+            cols = line.split("\t")
+            if len(cols) < 9 or cols[2] not in ("gene", "mRNA", "transcript"):
+                continue
+            attrs = dict(kv.split("=", 1) for kv in cols[8].split(";") if "=" in kv)
+            fid = attrs.get("ID")
+            if not fid:
+                continue
+            if cols[2] == "gene":
+                genes.append(fid)
+            else:
+                tx[fid] = attrs.get("Parent", "").split(",")[0] or None
+    return genes, tx
+
+
+def clean_seq(s):
+    return s.rstrip("*").upper()
+
+
+def author_checks(author, genes, tx, ext, min_map):
+    t_by_norm, g_by_norm, ambiguous = {}, {}, 0
+    for t in tx:
+        k = normalize_id(t)
+        if k in t_by_norm:
+            ambiguous += 1
+        else:
+            t_by_norm[k] = t
+    for g in set(g for g in tx.values() if g):
+        g_by_norm.setdefault(normalize_id(g), g)
+    for g in genes:
+        g_by_norm.setdefault(normalize_id(g), g)
+    # longest extracted isoform per gene
+    longest = {}
+    for t, seq in ext.items():
+        g = tx.get(t)
+        if g and (g not in longest or len(seq) > len(ext[longest[g]])):
+            longest[g] = t
+    n_map = compared = identical = 0
+    for aid, aseq in author:
+        k = normalize_id(aid)
+        ref = None
+        if k in t_by_norm:
+            t = t_by_norm[k]
+            ref = t if t in ext else None
+            n_map += 1
+        elif k in g_by_norm:
+            ref = longest.get(g_by_norm[k])
+            n_map += 1
+        if ref is not None:
+            compared += 1
+            identical += clean_seq(aseq) == clean_seq(ext[ref])
+    rate = round(n_map / len(author), 4) if author else 0.0
+    msg = "%d/%d author proteins map to GFF transcript or gene IDs" % (n_map, len(author))
+    if ambiguous:
+        msg += "; %d GFF transcript IDs share a normalized key (ambiguous)" % ambiguous
+    checks = [check("author_protein_map_rate", "PASS" if rate >= min_map else "FAIL", rate, msg)]
+    if compared:
+        frac = round(identical / compared, 4)
+        checks.append(check("author_protein_seq_identical", "PASS" if frac >= 0.90 else "WARN", frac,
+                            "%d/%d compared sequences identical" % (identical, compared)))
+    else:
+        checks.append(check("author_protein_seq_identical", "WARN", None,
+                            "no author protein could be compared with an extracted protein"))
+    return checks
+
+
+def run_post(args):
+    genes, tx = gff_genes_transcripts(args.gff)
+    ext = dict(read_fasta_seqs(args.extracted_proteins))
+    n_internal = sum(1 for s in ext.values() if "*" in s.rstrip("*"))
+    frac = round(n_internal / len(ext), 4) if ext else 0.0
+    checks = [
+        check("n_genes", "PASS" if genes else "FAIL", len(genes),
+              "%d gene features in normalized GFF" % len(genes)),
+        check("n_extracted_proteins", "PASS" if ext else "FAIL", len(ext),
+              "%d extracted proteins" % len(ext)),
+        check("internal_stop_fraction", "PASS", frac,
+              "%d/%d extracted proteins contain an internal stop (report only)" % (n_internal, len(ext))),
+    ]
+    if args.author_proteins:
+        checks += author_checks(read_fasta_seqs(args.author_proteins), genes, tx, ext, args.min_protein_map)
+    status = max((c["status"] for c in checks), key=SEVERITY.get)
+    with open(args.out, "w") as fh:
+        json.dump({"id": args.id, "stage": "post", "status": status, "checks": checks}, fh, indent=2)
+        fh.write("\n")
+    return 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -145,6 +273,14 @@ def build_parser():
     raw.add_argument("--gff", required=True)
     raw.add_argument("--out", required=True)
     raw.set_defaults(func=run_raw)
+    post = sub.add_parser("post", help="check normalized GFF3 + extracted/author proteins")
+    post.add_argument("--id", required=True)
+    post.add_argument("--gff", required=True)
+    post.add_argument("--extracted-proteins", required=True)
+    post.add_argument("--author-proteins")
+    post.add_argument("--min-protein-map", type=float, default=0.90)
+    post.add_argument("--out", required=True)
+    post.set_defaults(func=run_post)
     return p
 
 
