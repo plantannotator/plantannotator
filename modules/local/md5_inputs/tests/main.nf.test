@@ -24,6 +24,11 @@ nextflow_process {
             assert cols.every { it.size() == 3 && it[0] == 's1' }
             assert cols*.getAt(1) == ['fasta', 'gff']
             assert cols.every { it[2] ==~ /[0-9a-f]{32}/ }
+            // plain (uncompressed) inputs must hash to the real content md5, never the empty-input md5
+            def hex = { File f -> java.security.MessageDigest.getInstance('MD5').digest(f.bytes).encodeHex().toString() }
+            assert cols[0][2] == hex(new File("${projectDir}/tests/fixtures/raw/good.fa"))
+            assert cols[1][2] == hex(new File("${projectDir}/tests/fixtures/raw/good.gff3"))
+            assert cols.every { it[2] != 'd41d8cd98f00b204e9800998ecf8427e' }
             assert snapshot(process.out.versions).match()
         }
     }
@@ -58,6 +63,19 @@ nextflow_process {
             // expected values come from the plain (decompressed) fixtures, computed independently of the module
             assert md5.fasta == hex(new File("${projectDir}/tests/fixtures/raw/good.fa"))
             assert md5.gff == hex(new File("${projectDir}/tests/fixtures/raw/good.gff3"))
+        }
+    }
+
+    test("truncated gz fails instead of recording the empty-input md5") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'trunc' ], file("${projectDir}/tests/fixtures/raw/truncated.fa.gz"), file("${projectDir}/tests/fixtures/raw/good.gff3"), [] ]
+                """
+            }
+        }
+        then {
+            assert process.failed
         }
     }
 

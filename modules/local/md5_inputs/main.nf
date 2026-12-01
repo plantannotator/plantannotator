@@ -19,10 +19,31 @@ process MD5_INPUTS {
     script:
     def prefix = task.ext.prefix ?: "${meta.id}"
     """
-    printf '%s\\t%s\\t%s\\n' '${meta.id}' fasta \$(zcat -f ${fasta} | md5sum | cut -d' ' -f1)  > ${prefix}.md5.tsv
-    printf '%s\\t%s\\t%s\\n' '${meta.id}' gff   \$(zcat -f ${gff}   | md5sum | cut -d' ' -f1) >> ${prefix}.md5.tsv
+    set -euo pipefail
+
+    # md5 of the decompressed content. gzip is detected by magic bytes (the image's
+    # "zcat -f" does not pass plain files through). A failing gzip (e.g. truncated
+    # file) must abort the task, so no command substitution inside printf args.
+    md5_of() {
+        local m magic
+        magic=\$(head -c 2 "\$1" | od -An -tx1 | tr -d ' \\n')
+        if [ "\$magic" = "1f8b" ]; then
+            m=\$(gzip -dc "\$1" | md5sum)
+        else
+            m=\$(md5sum < "\$1")
+        fi
+        m=\${m%% *}
+        if [ -z "\$m" ]; then
+            echo "ERROR: empty md5 for \$1" >&2
+            exit 1
+        fi
+        printf '%s\\t%s\\t%s\\n' '${meta.id}' "\$2" "\$m"
+    }
+
+    md5_of ${fasta} fasta  >  ${prefix}.md5.tsv
+    md5_of ${gff}   gff    >> ${prefix}.md5.tsv
     if [ -n "${protein}" ]; then
-        printf '%s\\t%s\\t%s\\n' '${meta.id}' protein \$(zcat -f ${protein} | md5sum | cut -d' ' -f1) >> ${prefix}.md5.tsv
+        md5_of ${protein} protein >> ${prefix}.md5.tsv
     fi
 
     cat <<-END_VERSIONS > versions.yml
