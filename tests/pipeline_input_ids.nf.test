@@ -51,6 +51,7 @@ nextflow_pipeline {
             assert workflow.success
             assert path("$outputDir/Vpla_H1.v2-hap1/sequences").exists()
             assert path("$outputDir/2b/sequences").exists()
+            assert path("$outputDir/pipeline_info/plantannotator_software_mqc_versions.yml").exists()
             def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
             assert st[0] == "id\tstatus\tfailed_checks\twarned_checks"
             // the nf-core BUSCO/compleasm stubs write no summaries, so SUMMARIZE_QC_METRICS has no
