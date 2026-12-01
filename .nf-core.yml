@@ -4,6 +4,7 @@ nf_core_version: 4.2.2
 
 lint:
   files_unchanged:
+    - .github/workflows/pr-comment.yml
     - CODE_OF_CONDUCT.md
     - assets/nf-core-plantannotator_logo_light.png
     - docs/images/nf-core-plantannotator_logo_light.png

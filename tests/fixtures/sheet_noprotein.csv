@@ -1,0 +1,3 @@
+id,fasta,gff
+g1,@FIX@/a.fa,@FIX@/a.gff3
+g2,@FIX@/b.fa,@FIX@/b.gff3

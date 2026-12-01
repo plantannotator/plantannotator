@@ -1,0 +1,3 @@
+id,fasta,gff,protein
+g1,@FIX@/a.fa,@FIX@/a.gff3,@FIX@/a.faa
+g2,@FIX@/b.fa,@FIX@/b.gff3,

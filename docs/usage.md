@@ -6,6 +6,14 @@
 
 <!-- TODO nf-core: Add documentation about anything specific to running your pipeline. For general topics, please point to (and add to) the main nf-core website. -->
 
+## Requirements
+
+The pipeline requires **Nextflow >= 25.10.4** (enforced by the manifest). With an older install, select a version for a single run:
+
+```bash
+NXF_VER=25.10.4 nextflow run plantannotator/plantannotator -profile test,docker --outdir results
+```
+
 ## Samplesheet input
 
 Create a comma-separated samplesheet with one row per genome and a header row:

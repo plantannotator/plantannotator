@@ -89,8 +89,10 @@ workflow PIPELINE_INITIALISATION {
     // Element shape: [ meta(id), fasta, gff, protein_or_empty_list ]
     channel
         .fromList(samplesheetToList(input, "${projectDir}/assets/schema_input.json"))
-        .map { meta, fasta, gff, protein ->
-            [ meta, fasta, gff, protein ?: [] ]
+        .map { row ->
+            // row = [ meta, fasta, gff, protein ]; protein is absent/empty when optional column is missing or blank
+            def protein = (row.size() > 3 && row[3]) ? row[3] : []
+            [ row[0], row[1], row[2], protein ]
         }
         .set { ch_samplesheet }
 

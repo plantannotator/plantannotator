@@ -47,6 +47,9 @@ Each row is one genome: `id` (unique), `fasta` and `gff` (required, may be gzipp
 
 -->
 
+> [!IMPORTANT]
+> plantannotator requires **Nextflow >= 25.10.4**. If your installed Nextflow is older, pin a compatible one per run, e.g. `NXF_VER=25.10.4 nextflow run plantannotator/plantannotator -profile test,docker --outdir results`.
+
 Now, you can run the pipeline using:
 
 <!-- TODO nf-core: update the following command to include all required parameters for a minimal example -->
