@@ -1,0 +1,14 @@
+{
+    "fasta + gff, no protein": {
+        "content": [
+            [
+                "versions.yml:md5,7c49e5960b85fb83994681f94773fd1e"
+            ]
+        ],
+        "timestamp": "2026-12-01T23:46:49.368919523",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "25.10.4"
+        }
+    }
+}

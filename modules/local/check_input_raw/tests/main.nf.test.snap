@@ -1,0 +1,14 @@
+{
+    "good - PASS": {
+        "content": [
+            [
+                "versions.yml:md5,968c8277d98ad6b8921375cd30d4b831"
+            ]
+        ],
+        "timestamp": "2026-12-01T23:48:49.230746825",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "25.10.4"
+        }
+    }
+}

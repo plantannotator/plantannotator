@@ -1,0 +1,59 @@
+nextflow_process {
+
+    name "Test Process CHECK_INPUT_RAW"
+    script "../main.nf"
+    process "CHECK_INPUT_RAW"
+
+    tag "modules"
+    tag "modules_local"
+    tag "check_input_raw"
+
+    test("good - PASS") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'good' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/good.gff3") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def j = path(process.out.json[0][1]).json
+            assert j.id == 'good'
+            assert j.stage == 'raw'
+            assert j.status == 'PASS'
+            assert snapshot(process.out.versions).match()
+        }
+    }
+
+    test("bad_seqid - FAIL reported in JSON, process still succeeds") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'bad' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/bad_seqid.gff3") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def j = path(process.out.json[0][1]).json
+            assert j.status == 'FAIL'
+            assert j.checks.find { it.name == 'gff_seqid_in_fasta' }.status == 'FAIL'
+        }
+    }
+
+    test("good - stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = [ [ id:'good' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/good.gff3") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out.json[0][1]).json.id == 'good'
+        }
+    }
+}

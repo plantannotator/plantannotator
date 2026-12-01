@@ -1,0 +1,79 @@
+nextflow_process {
+
+    name "Test Process CHECK_DUPLICATES"
+    script "../main.nf"
+    process "CHECK_DUPLICATES"
+
+    tag "modules"
+    tag "modules_local"
+    tag "check_duplicates"
+
+    test("unique md5s - PASS") {
+        when {
+            process {
+                """
+                input[0] = [ file("${projectDir}/tests/fixtures/dup/a.md5.tsv"), file("${projectDir}/tests/fixtures/dup/b_unique.md5.tsv") ]
+                input[1] = false
+                """
+            }
+        }
+        then {
+            assert process.success
+            def j = path(process.out.json[0]).json
+            assert j.a.status == 'PASS'
+            assert j.b.status == 'PASS'
+            assert snapshot(process.out.versions).match()
+        }
+    }
+
+    test("same-named input files do not collide, duplicate -> FAIL") {
+        when {
+            process {
+                """
+                input[0] = [ file("${projectDir}/tests/fixtures/dup/a.md5.tsv"), file("${projectDir}/tests/fixtures/dup/b_dup.md5.tsv") ]
+                input[1] = false
+                """
+            }
+        }
+        then {
+            assert process.success
+            def j = path(process.out.json[0]).json
+            assert j.a.status == 'FAIL'
+            assert j.b.status == 'FAIL'
+            assert j.a.duplicates_with == ['b:fasta']
+        }
+    }
+
+    test("allow_duplicate -> WARN") {
+        when {
+            process {
+                """
+                input[0] = [ file("${projectDir}/tests/fixtures/dup/a.md5.tsv"), file("${projectDir}/tests/fixtures/dup/b_dup.md5.tsv") ]
+                input[1] = true
+                """
+            }
+        }
+        then {
+            assert process.success
+            def j = path(process.out.json[0]).json
+            assert j.a.status == 'WARN'
+            assert j.b.status == 'WARN'
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = [ file("${projectDir}/tests/fixtures/dup/a.md5.tsv") ]
+                input[1] = false
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out.json[0]).exists()
+        }
+    }
+}

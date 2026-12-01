@@ -1,0 +1,14 @@
+{
+    "internal and trailing stops cleaned": {
+        "content": [
+            [
+                "versions.yml:md5,5543af86728484a5769139eab91e133d"
+            ]
+        ],
+        "timestamp": "2026-12-01T23:52:22.628027747",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "25.10.4"
+        }
+    }
+}

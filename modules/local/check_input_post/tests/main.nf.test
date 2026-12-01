@@ -1,0 +1,64 @@
+nextflow_process {
+
+    name "Test Process CHECK_INPUT_POST"
+    script "../main.nf"
+    process "CHECK_INPUT_POST"
+
+    tag "modules"
+    tag "modules_local"
+    tag "check_input_post"
+
+    test("no author proteins - PASS") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'p1' ], file("${projectDir}/tests/fixtures/post/good.gff3"), file("${projectDir}/tests/fixtures/post/good.faa"), [] ]
+                input[1] = 0.90
+                """
+            }
+        }
+        then {
+            assert process.success
+            def j = path(process.out.json[0][1]).json
+            assert j.id == 'p1'
+            assert j.stage == 'post'
+            assert j.status == 'PASS'
+            assert j.checks.find { it.name == 'n_genes' }.value == 1
+            assert !j.checks.any { it.name.contains('author') }
+            assert snapshot(process.out.versions).match()
+        }
+    }
+
+    test("with author proteins - author mapping check present") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'p2' ], file("${projectDir}/tests/fixtures/post/good.gff3"), file("${projectDir}/tests/fixtures/post/good.faa"), file("${projectDir}/tests/fixtures/post/good.faa") ]
+                input[1] = 0.90
+                """
+            }
+        }
+        then {
+            assert process.success
+            def j = path(process.out.json[0][1]).json
+            assert j.status == 'PASS'
+            assert j.checks.any { it.name.contains('author') }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = [ [ id:'p1' ], file("${projectDir}/tests/fixtures/post/good.gff3"), file("${projectDir}/tests/fixtures/post/good.faa"), [] ]
+                input[1] = 0.90
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out.json[0][1]).json.stage == 'post'
+        }
+    }
+}

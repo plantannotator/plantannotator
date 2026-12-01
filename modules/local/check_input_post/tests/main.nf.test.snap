@@ -1,0 +1,14 @@
+{
+    "no author proteins - PASS": {
+        "content": [
+            [
+                "versions.yml:md5,8e0a932e933d464e095d41dbd760e378"
+            ]
+        ],
+        "timestamp": "2026-12-01T23:48:20.431313503",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "25.10.4"
+        }
+    }
+}

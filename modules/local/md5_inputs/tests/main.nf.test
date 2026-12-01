@@ -1,0 +1,78 @@
+nextflow_process {
+
+    name "Test Process MD5_INPUTS"
+    script "../main.nf"
+    process "MD5_INPUTS"
+
+    tag "modules"
+    tag "modules_local"
+    tag "md5_inputs"
+
+    test("fasta + gff, no protein") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'s1' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/good.gff3"), [] ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def lines = path(process.out.tsv[0]).readLines()
+            assert lines.size() == 2
+            def cols = lines.collect { it.split('\t') as List }
+            assert cols.every { it.size() == 3 && it[0] == 's1' }
+            assert cols*.getAt(1) == ['fasta', 'gff']
+            assert cols.every { it[2] ==~ /[0-9a-f]{32}/ }
+            assert snapshot(process.out.versions).match()
+        }
+    }
+
+    test("fasta + gff + protein") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'s2' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/good.gff3"), file("${projectDir}/tests/fixtures/post/good.faa") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def cols = path(process.out.tsv[0]).readLines().collect { it.split('\t') as List }
+            assert cols*.getAt(1) == ['fasta', 'gff', 'protein']
+        }
+    }
+
+    test("gz and plain give identical md5") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'gz' ], file("${projectDir}/tests/fixtures/raw/good.fa.gz"), file("${projectDir}/tests/fixtures/raw/good.gff3.gz"), [] ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def hex = { File f -> java.security.MessageDigest.getInstance('MD5').digest(f.bytes).encodeHex().toString() }
+            def md5 = path(process.out.tsv[0]).readLines().collectEntries { def c = it.split('\t'); [(c[1]): c[2]] }
+            // expected values come from the plain (decompressed) fixtures, computed independently of the module
+            assert md5.fasta == hex(new File("${projectDir}/tests/fixtures/raw/good.fa"))
+            assert md5.gff == hex(new File("${projectDir}/tests/fixtures/raw/good.gff3"))
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = [ [ id:'s1' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/good.gff3"), [] ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out.tsv[0]).readLines()[0].startsWith('s1\tfasta\t')
+        }
+    }
+}

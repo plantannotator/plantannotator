@@ -1,0 +1,60 @@
+nextflow_process {
+
+    name "Test Process CLEAN_PROTEINS"
+    script "../main.nf"
+    process "CLEAN_PROTEINS"
+
+    tag "modules"
+    tag "modules_local"
+    tag "clean_proteins"
+
+    test("internal and trailing stops cleaned") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'c1' ], file("${projectDir}/tests/fixtures/post/with_stop.faa") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def faa = path(process.out.faa[0][1]).readLines()
+            assert faa == ['>p1', 'MKLXV', '>p2', 'MAA']
+            def r = path(process.out.report[0][1]).json
+            assert r.n_seqs == 2
+            assert r.n_trailing_stop == 1
+            assert r.n_internal_stop == 1
+            assert snapshot(process.out.versions).match()
+        }
+    }
+
+    test("already clean input is unchanged") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'c2' ], file("${projectDir}/tests/fixtures/post/good.faa") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out.faa[0][1]).readLines() == ['>g1.1', 'MKLV']  // script keeps the first header token only
+            assert path(process.out.report[0][1]).json.n_internal_stop == 0
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = [ [ id:'c1' ], file("${projectDir}/tests/fixtures/post/with_stop.faa") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert process.out.faa[0][1].toString().endsWith('c1.clean.faa')
+        }
+    }
+}
