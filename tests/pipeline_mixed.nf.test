@@ -32,12 +32,13 @@ nextflow_pipeline {
             assert path("$outputDir/bad_seqid/qc/bad_seqid.raw_check.json").json.status == 'FAIL'
             assert path("$outputDir/pipeline_info/duplicates.json").json.dupA.status == 'FAIL'
             def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
-            assert st[0] == "id\tstatus\tfailed_checks"
+            assert st[0] == "id\tstatus\tfailed_checks\twarned_checks"
             assert st.size() == 5
-            assert st.any { it == "bad_seqid\tFAIL\traw:gff_seqid_in_fasta" }
+            assert st.any { it == "bad_seqid\tFAIL\traw:gff_seqid_in_fasta\t-" }
             assert st.any { it.startsWith("dupA\tFAIL") } && st.any { it.startsWith("dupB\tFAIL") }
-            assert st.any { it == "dupA\tFAIL\tduplicates:md5" }
-            assert st.any { it.startsWith("good\tPASS") || it.startsWith("good\tWARN") }
+            assert st.any { it == "dupA\tFAIL\tduplicates:md5\t-" }
+            // the synthetic genome has no BUSCO genes: protein completeness 0% < 80 -> WARN (Task 8)
+            assert st.any { it == "good\tWARN\t-\tmetrics:busco_protein_complete" }
             // the good sample: 3 genes -> 3 longest-isoform proteins and CDS, no stop characters left
             def prot = path("$outputDir/good/sequences/good.protein.annotation.faa").readLines()
             assert prot.findAll { it.startsWith('>') } == ['>good_g1.t1', '>good_g2.t1', '>good_g3.t1']
@@ -46,6 +47,19 @@ nextflow_pipeline {
             assert path("$outputDir/good/qc/good.post_check.json").json.status == 'PASS'
             assert path("$outputDir/good/qc/good.agat_stats.txt").exists()
             assert path("$outputDir/good/qc/good.gfastats.txt").exists()
+            // metrics reports for the passing sample only
+            def m = path("$outputDir/good/qc/good.metrics_check.json").json
+            assert m.stage == 'metrics' && m.status == 'WARN'
+            assert m.checks.collect { it.name } == ['busco_protein_complete', 'busco_genome_protein_gap', 'telomere_ends']
+            for (f in ['busco_proteins.short_summary.json', 'busco_proteins.short_summary.txt', 'compleasm.summary.txt',
+                       'compleasm.full_table_busco_format.tsv', 'tidk.tsv', 'tidk.svg']) {
+                assert path("$outputDir/good/qc/good.${f}").exists()
+            }
+            assert path("$outputDir/good/qc/good.busco_proteins.short_summary.json").json.results['Complete percentage'] == 0.0
+            assert !path("$outputDir/bad_seqid/qc/bad_seqid.metrics_check.json").exists()
+            assert !path("$outputDir/dupA/qc/dupA.metrics_check.json").exists()
+            // no stray per-process publish dirs from the metrics tools
+            assert !path("$outputDir/busco").exists() && !path("$outputDir/compleasm").exists() && !path("$outputDir/tidk").exists()
         }
     }
 
@@ -66,11 +80,13 @@ nextflow_pipeline {
             assert path("$outputDir/dupA/sequences/dupA.protein.annotation.faa").exists()
             assert path("$outputDir/dupB/sequences/dupB.protein.annotation.faa").exists()
             def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
-            assert st.contains("dupA\tWARN\t-") && st.contains("dupB\tWARN\t-")
+            assert st.contains("dupA\tWARN\t-\tduplicates:md5,metrics:busco_protein_complete")
+            assert st.contains("dupB\tWARN\t-\tduplicates:md5,metrics:busco_protein_complete")
             assert path("$outputDir/pipeline_info/duplicates.json").json.dupA.duplicates_with.contains('dupB:fasta')
             // software versions are collected for the run
             def versions = path("$outputDir/pipeline_info/plantannotator_software_mqc_versions.yml").text
             assert versions.contains('agat') && versions.contains('gfastats')
+            assert versions.contains('busco') && versions.contains('compleasm') && versions.contains('tidk')
         }
     }
 
@@ -88,7 +104,7 @@ nextflow_pipeline {
         then {
             assert workflow.failed
             def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
-            assert st == ["id\tstatus\tfailed_checks", "dupA\tFAIL\tduplicates:md5", "dupB\tFAIL\tduplicates:md5"]
+            assert st == ["id\tstatus\tfailed_checks\twarned_checks", "dupA\tFAIL\tduplicates:md5\t-", "dupB\tFAIL\tduplicates:md5\t-"]
             assert !path("$outputDir/dupA/sequences").exists()
             assert !path("$outputDir/dupB/sequences").exists()
         }
@@ -108,7 +124,7 @@ nextflow_pipeline {
         then {
             assert workflow.success
             def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
-            assert st.contains("cds_only\tWARN\t-")
+            assert st.contains("cds_only\tWARN\t-\traw:gff_feature_inventory,metrics:busco_protein_complete")
             // AGAT must rebuild one gene per CDS ID: the three proteins equal the true translations
             def seqs = { f ->
                 def out = []; def cur = null
@@ -147,7 +163,7 @@ nextflow_pipeline {
             assert post.status == 'PASS'
             assert post.checks.find { it.name == 'author_protein_map_rate' }.value == 1.0
             assert post.checks.find { it.name == 'author_protein_seq_identical' }.value == 1.0
-            assert path("$outputDir/pipeline_info/sample_status.tsv").readLines().contains("author\tPASS\t-")
+            assert path("$outputDir/pipeline_info/sample_status.tsv").readLines().contains("author\tWARN\t-\tmetrics:busco_protein_complete")
         }
     }
 
@@ -170,7 +186,8 @@ nextflow_pipeline {
             assert path("$outputDir/good/sequences/good.cds.fna").exists()
             assert !path("$outputDir/agat_crash/sequences").exists()
             def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
-            assert st == ["id\tstatus\tfailed_checks", "agat_crash\tFAIL\tmissing:post", "good\tPASS\t-"]
+            assert st == ["id\tstatus\tfailed_checks\twarned_checks", "agat_crash\tFAIL\tmissing:post\t-",
+                          "good\tWARN\t-\tmetrics:busco_protein_complete"]
             // the run is failed by FINAL_STATUS_EXIT at the end, not aborted by the AGAT crash
             assert workflow.stdout.any { it.contains('FINAL_STATUS_EXIT') }
         }

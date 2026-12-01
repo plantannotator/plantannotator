@@ -1,0 +1,2 @@
+##[["FCS genome report", 2, 1], {"git-rev": "rel-0.5.5", "run-date": "", "db": {"build-date": "", "file": "all.gxi"}, "run-info": {"tax-id": 4747}}]
+#seq_id	start_pos	end_pos	seq_len	action	div	agg_cont_cov	top_tax_name

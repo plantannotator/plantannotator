@@ -1,0 +1,119 @@
+nextflow_workflow {
+
+    name "Test Subworkflow QC_METRICS"
+    script "../main.nf"
+    workflow "QC_METRICS"
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "qc_metrics"
+
+    // BUSCO / compleasm run for real against the offline 3-BUSCO lineage `testmini_odb12`
+    // (tests/nextflow.config + tests/fixtures/metrics/README.md). metrics_good carries those 3
+    // genes and telomere arrays on ctg1; good (pipeline fixture) has neither.
+
+    test("compleasm: gene-bearing sample PASSes, synthetic sample WARNs, post-failed sample is skipped") {
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+            workflow {
+                """
+                def m = '${projectDir}/tests/fixtures/metrics'
+                def p = '${projectDir}/tests/fixtures/pipeline'
+                input[0] = channel.of(
+                    [ [ id:'metrics_good' ], file(m + '/metrics_good.fa') ],
+                    [ [ id:'good' ],         file(p + '/good.fa') ],
+                    [ [ id:'post_failed' ],  file(p + '/author.fa') ]
+                )
+                input[1] = channel.of(
+                    [ [ id:'metrics_good' ], file(m + '/metrics_good.faa') ],
+                    [ [ id:'good' ],         file(p + '/author.expected.clean.faa') ]
+                )
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            def js = workflow.out.metrics_json.collectEntries { [(it[0].id): path(it[1]).json] }
+            assert js.keySet() == ['metrics_good', 'good'] as Set
+            def chk = { j, n -> j.checks.find { c -> c.name == n } }
+            def mg = js.metrics_good
+            assert mg.stage == 'metrics' && mg.status == 'PASS'
+            assert chk(mg, 'busco_protein_complete').value == 100.0
+            assert chk(mg, 'busco_genome_protein_gap').value == 0.0
+            assert chk(mg, 'busco_genome_protein_gap').message.contains('compleasm')
+            assert chk(mg, 'telomere_ends').value == 1
+            assert !chk(mg, 'contamination')
+            def g = js.good
+            assert g.status == 'WARN'
+            assert chk(g, 'busco_protein_complete').status == 'WARN' && chk(g, 'busco_protein_complete').value == 0.0
+            assert chk(g, 'telomere_ends').value == 0 && chk(g, 'telomere_ends').status == 'PASS'
+            // compleasm ran with the bare lineage and --odb from busco_lineage
+            assert workflow.out.genome_summary.find { it[0].id == 'metrics_good' }[1].toString().endsWith('metrics_good.compleasm/summary.txt')
+            assert path(workflow.out.genome_summary.find { it[0].id == 'metrics_good' }[1]).text.contains('## lineage: testmini_odb12')
+            assert workflow.out.tidk_svg.collect { it[0].id }.sort() == ['good', 'metrics_good']
+            assert !workflow.out.busco_protein.any { it[0].id == 'post_failed' }
+        }
+    }
+
+    test("busco genome mode and --qc_strict") {
+        when {
+            params {
+                outdir = "$outputDir"
+                genome_completeness_tool = 'busco'
+                qc_strict = true
+            }
+            workflow {
+                """
+                def m = '${projectDir}/tests/fixtures/metrics'
+                def p = '${projectDir}/tests/fixtures/pipeline'
+                input[0] = channel.of(
+                    [ [ id:'metrics_good' ], file(m + '/metrics_good.fa') ],
+                    [ [ id:'good' ],         file(p + '/good.fa') ]
+                )
+                input[1] = channel.of(
+                    [ [ id:'metrics_good' ], file(m + '/metrics_good.faa') ],
+                    [ [ id:'good' ],         file(p + '/author.expected.clean.faa') ]
+                )
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            def js = workflow.out.metrics_json.collectEntries { [(it[0].id): path(it[1]).json] }
+            def chk = { j, n -> j.checks.find { c -> c.name == n } }
+            assert js.metrics_good.status == 'PASS'
+            assert chk(js.metrics_good, 'busco_genome_protein_gap').message.contains('(busco)')
+            assert path(workflow.out.genome_summary.find { it[0].id == 'metrics_good' }[1]).json.results['Complete percentage'] == 100.0
+            // strict: the synthetic sample's low completeness is FAIL, telomere_ends stays report-only
+            assert js.good.status == 'FAIL'
+            assert chk(js.good, 'busco_protein_complete').status == 'FAIL'
+            assert chk(js.good, 'telomere_ends').status == 'PASS'
+        }
+    }
+
+    test("FCS-GX wiring - stub") {
+        options "-stub"
+        when {
+            params {
+                outdir = "$outputDir"
+                run_fcsgx = true
+                fcsgx_db = "${projectDir}/tests/fixtures/metrics/busco_lineages"   // any directory: stub only
+                fcsgx_taxid = 4747
+            }
+            workflow {
+                """
+                def m = '${projectDir}/tests/fixtures/metrics'
+                input[0] = channel.of([ [ id:'metrics_good' ], file(m + '/metrics_good.fa') ])
+                input[1] = channel.of([ [ id:'metrics_good' ], file(m + '/metrics_good.faa') ])
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.out.fcsgx.collect { it[0].id } == ['metrics_good']
+            assert workflow.out.fcsgx[0][1].toString().endsWith('metrics_good.fcs_gx_report.txt')
+            assert workflow.out.fcs_adaptor.size() == 0
+        }
+    }
+}

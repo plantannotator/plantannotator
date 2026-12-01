@@ -1,0 +1,5 @@
+id	window	forward_repeat_number	reverse_repeat_number	telomeric_repeat
+ctg1	10000	0	61	TTTAGGG
+ctg1	20000	1	1	TTTAGGG
+ctg1	30000	60	1	TTTAGGG
+ctg2	5000	0	0	TTTAGGG

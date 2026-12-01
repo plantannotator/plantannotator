@@ -1,0 +1,166 @@
+nextflow_pipeline {
+
+    name "Pipeline: completeness / telomere / contamination metrics"
+    script "../main.nf"
+    tag "pipeline"
+    tag "pipeline_metrics"
+
+    // One sample (`good`, synthetic: no BUSCO genes, no telomeres). BUSCO / compleasm use the
+    // offline testmini_odb12 lineage set in tests/nextflow.config.
+
+    test("a crashed metrics tool gives WARN missing:metrics, never a silent PASS") {
+        config "./fixtures/metrics/crash_busco_protein.config"
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+            }
+        }
+        then {
+            assert workflow.success                                   // WARN does not fail the run
+            assert workflow.trace.failed().any { it.name.contains('BUSCO_PROTEIN') }
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st == ["id\tstatus\tfailed_checks\twarned_checks", "good\tWARN\t-\tmissing:metrics"]
+            assert !path("$outputDir/good/qc/good.metrics_check.json").exists()
+            // metrics never block outputs: sequences and the other reports are published
+            assert path("$outputDir/good/sequences/good.protein.annotation.faa").exists()
+            assert path("$outputDir/good/qc/good.compleasm.summary.txt").exists()
+            assert path("$outputDir/good/qc/good.tidk.tsv").exists()
+        }
+    }
+
+    test("--qc_strict: crashed metrics tool fails the sample, outputs still published") {
+        config "./fixtures/metrics/crash_busco_protein.config"
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                qc_strict = true
+            }
+        }
+        then {
+            assert workflow.failed                                    // FINAL_STATUS_EXIT exit 1
+            assert workflow.stdout.any { it.contains('FINAL_STATUS_EXIT') }
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st == ["id\tstatus\tfailed_checks\twarned_checks", "good\tFAIL\tmissing:metrics\t-"]
+            assert path("$outputDir/good/sequences/good.protein.annotation.faa").exists()
+            assert path("$outputDir/good/sequences/good.cds.fna").exists()
+            assert path("$outputDir/multiqc/multiqc_report.html").exists()
+        }
+    }
+
+    test("--qc_strict: low completeness FAILs the sample; sequences are not withdrawn") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                qc_strict = true
+            }
+        }
+        then {
+            assert workflow.failed
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st == ["id\tstatus\tfailed_checks\twarned_checks", "good\tFAIL\tmetrics:busco_protein_complete\t-"]
+            assert path("$outputDir/good/qc/good.metrics_check.json").json.status == 'FAIL'
+            assert path("$outputDir/good/sequences/good.protein.annotation.faa").exists()
+        }
+    }
+
+    test("--run_fcs_adaptor: report in qc/ and a contamination check") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                run_fcs_adaptor = true
+            }
+        }
+        then {
+            assert workflow.success
+            def rep = path("$outputDir/good/qc/good.fcs_adaptor_report.txt")
+            assert rep.exists()
+            assert rep.readLines()[0].startsWith('#accession')
+            def c = path("$outputDir/good/qc/good.metrics_check.json").json.checks.find { it.name == 'contamination' }
+            assert c.status == 'PASS'
+            assert path("$outputDir/pipeline_info/sample_status.tsv").readLines()[1] == "good\tWARN\t-\tmetrics:busco_protein_complete"
+            // the metrics tools report their versions for the run
+            def versions = path("$outputDir/pipeline_info/plantannotator_software_mqc_versions.yml").text
+            assert versions.contains('fcsadaptor') && versions.contains('busco') && versions.contains('compleasm')
+            assert versions.contains('tidk') && versions.contains('SUMMARIZE_QC_METRICS')
+        }
+    }
+
+    test("--run_fcsgx without --fcsgx_db or --fcsgx_taxid stops at startup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                run_fcsgx = true
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('`--run_fcsgx` needs `--fcsgx_db`') }
+            assert workflow.trace.tasks().size() == 0
+            assert !path("$outputDir/good").exists()
+        }
+    }
+
+    test("--run_fcsgx with a database but without --fcsgx_taxid stops at startup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                run_fcsgx = true
+                fcsgx_db = "${projectDir}/tests/fixtures/metrics/busco_lineages"   // exists; never read
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('`--run_fcsgx` needs `--fcsgx_taxid`') }
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+
+    test("--busco_lineage without an _odbNN suffix is rejected by the schema") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                busco_lineage = 'liliopsida'
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('busco_lineage') }
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+}

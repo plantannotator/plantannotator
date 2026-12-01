@@ -1,0 +1,2 @@
+#accession	length	action	range	name
+ctgA	4195	ACTION_TRIM	2001..2132,4131..4195	CONTAMINATION_SOURCE_TYPE_ADAPTOR:NGB00752.1:Illumina TruSeq DNA HT and RNA HT i5 index D506 adapter (Oligonucleotide sequence copyright 2007-2012 Illumina, Inc. All rights reserved.); CONTAMINATION_SOURCE_TYPE_ADAPTOR:NGB01087.1:Rubicon Genomics ThruPLEX DNA-seq dual-index D711; CONTAMINATION_SOURCE_TYPE_ADAPTOR:NGB01037.1:Rubicon Genomics ThruPLEX DNA-seq single-index iPCRtagT9

@@ -6,6 +6,7 @@
 include { MULTIQC                } from '../modules/nf-core/multiqc/main'
 include { INPUT_QC               } from '../subworkflows/local/input_qc'
 include { PREPARE_SEQUENCES      } from '../subworkflows/local/prepare_sequences'
+include { QC_METRICS             } from '../subworkflows/local/qc_metrics'
 include { FINAL_STATUS           } from '../modules/local/final_status/main'
 include { FINAL_STATUS_EXIT      } from '../modules/local/final_status_exit/main'
 include { paramsSummaryMap       } from 'plugin/nf-schema'
@@ -46,6 +47,17 @@ workflow PLANTANNOTATOR {
     ch_versions = ch_versions.mix(PREPARE_SEQUENCES.out.versions)
 
     //
+    // SUBWORKFLOW: BUSCO protein, genome completeness, tidk, optional FCS. Report-only: nothing
+    // waits for it except FINAL_STATUS / FINAL_STATUS_EXIT (and MultiQC for the BUSCO summaries).
+    //
+    QC_METRICS(
+        INPUT_QC.out.pass.map { meta, fasta, _gff, _protein -> [ meta, fasta ] },
+        PREPARE_SEQUENCES.out.proteins_longest
+    )
+    ch_versions = ch_versions.mix(QC_METRICS.out.versions)
+    ch_multiqc_files = ch_multiqc_files.mix(QC_METRICS.out.busco_protein_txt.map { _meta, txt -> txt })
+
+    //
     // MODULE: per-sample status table. toList() (not collect()) so it still fires when a channel
     // is empty, e.g. when every sample fails the gate. `done` holds every per-sample output so
     // this runs after all of them; later plans mix their outputs (and metrics JSONs) in here.
@@ -53,16 +65,26 @@ workflow PLANTANNOTATOR {
     def ch_status_jsons = INPUT_QC.out.status.map { _meta, json -> json }
         .mix(INPUT_QC.out.duplicates)
         .mix(PREPARE_SEQUENCES.out.status.map { _meta, json -> json })
+        .mix(QC_METRICS.out.metrics_json.map { _meta, json -> json })
         .toList()
     def ch_sample_ids = ch_samplesheet.map { meta, _fasta, _gff, _protein -> meta.id }.toList()
     // `<kind>:<id>` per finished output. FINAL_STATUS requires agat_stats, gfastats and sequences
     // for every sample that is not already FAIL, so a crashed (ignored) task becomes missing:<kind>.
+    // The metrics kinds only order FINAL_STATUS (and so FINAL_STATUS_EXIT) after every metrics
+    // publish; a missing metrics JSON is caught by `--warn-if-missing metrics` instead.
     def ch_done = INPUT_QC.out.agat_stats.map { meta, _f -> "agat_stats:${meta.id}" }
         .mix(INPUT_QC.out.gfastats.map { meta, _f -> "gfastats:${meta.id}" })
         .mix(PREPARE_SEQUENCES.out.proteins_for_annotation.map { meta, _f -> "sequences:${meta.id}" })
         .mix(PREPARE_SEQUENCES.out.cds.map { meta, _f -> "cds:${meta.id}" })
         .mix(PREPARE_SEQUENCES.out.proteins_longest.map { meta, _f -> "proteins_longest:${meta.id}" })
         .mix(PREPARE_SEQUENCES.out.clean_reports.map { meta, _f -> "clean_report:${meta.id}" })
+        .mix(QC_METRICS.out.metrics_json.map { meta, _f -> "metrics:${meta.id}" })
+        .mix(QC_METRICS.out.busco_protein.map { meta, _f -> "busco_protein:${meta.id}" })
+        .mix(QC_METRICS.out.genome_summary.map { meta, _f -> "genome_completeness:${meta.id}" })
+        .mix(QC_METRICS.out.tidk_tsv.map { meta, _f -> "tidk:${meta.id}" })
+        .mix(QC_METRICS.out.tidk_svg.map { meta, _f -> "tidk_plot:${meta.id}" })
+        .mix(QC_METRICS.out.fcs_adaptor.map { meta, _f -> "fcs_adaptor:${meta.id}" })
+        .mix(QC_METRICS.out.fcsgx.map { meta, _f -> "fcsgx:${meta.id}" })
         .map { s -> s.toString() }
         .toList()
     FINAL_STATUS(ch_status_jsons, ch_sample_ids, ch_done)

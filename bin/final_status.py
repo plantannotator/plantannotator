@@ -2,18 +2,22 @@
 """Per-sample final status for a plantannotator run.
 
 summarize: read status JSONs from every stage and write one TSV row per sample
-    (`id<TAB>status<TAB>failed_checks`, sorted by id). Two JSON shapes are read:
+    (`id<TAB>status<TAB>failed_checks<TAB>warned_checks`, sorted by id). Two JSON shapes are read:
       stage JSON       {"id", "stage", "status", "checks": [{"name", "status", ...}]}
       duplicates JSON  {"<id>": {"status", "duplicates_with": [...]}, ...}
     A sample's status is the worst status over all its entries. failed_checks
     lists `<stage>:<check>` for every FAIL check (duplicates FAIL is
     `duplicates:md5`; a FAIL stage without a FAIL check is `<stage>:status`), or
-    `-`. A sample with no entry at all is FAIL `missing:status`. `--require`
+    `-`; warned_checks lists every WARN check the same way. A sample with no entry
+    at all is FAIL `missing:status`. `--require`
     stages must exist for every sample (else `missing:<stage>`); `--require-if-pass`
     stages must exist for every sample that is not already FAIL. `--expect-outputs`
     kinds must appear in `--done-file` (lines `<kind>:<id>`, one per finished
     downstream output) for every sample that is not already FAIL, else
     `missing:<kind>` (e.g. a per-sample task that crashed under errorStrategy ignore).
+    `--warn-if-missing` stages (e.g. metrics) are optional for the run but never silent:
+    a not-yet-FAIL sample without one gets WARN `missing:<stage>` in warned_checks, or
+    FAIL `missing:<stage>` in failed_checks with `--strict`.
     Exit 1 after writing the TSV if any row is FAIL (unless --exit-zero).
 
 check: read a summarize TSV; print FAIL rows to stderr and exit 1 if there are any.
@@ -26,8 +30,8 @@ import json
 import sys
 
 SEVERITY = {"PASS": 0, "WARN": 1, "FAIL": 2}
-HEADER = ["id", "status", "failed_checks"]
-STAGE_ORDER = {"raw": 0, "duplicates": 1, "post": 2}
+HEADER = ["id", "status", "failed_checks", "warned_checks"]
+STAGE_ORDER = {"raw": 0, "duplicates": 1, "post": 2, "metrics": 3}
 
 
 def die(msg):
@@ -40,7 +44,7 @@ def worst(statuses):
 
 
 def load_entries(paths):
-    """Return {id: {stage: (status, [failed check names])}}."""
+    """Return {id: {stage: (status, [failed check names], [warned check names])}}."""
     entries = {}
     for path in paths:
         try:
@@ -55,15 +59,19 @@ def load_entries(paths):
             if not sid or not stage or status not in SEVERITY:
                 die("%s: stage JSON needs id, stage and a PASS/WARN/FAIL status" % path)
             failed = [c.get("name", "?") for c in obj.get("checks", []) if c.get("status") == "FAIL"]
+            warned = [c.get("name", "?") for c in obj.get("checks", []) if c.get("status") == "WARN"]
             if status == "FAIL" and not failed:
                 failed = ["status"]
-            entries.setdefault(sid, {})[stage] = (status, failed)
+            if status == "WARN" and not warned:
+                warned = ["status"]
+            entries.setdefault(sid, {})[stage] = (status, failed, warned)
         else:
             for sid, rec in obj.items():
                 status = rec.get("status") if isinstance(rec, dict) else None
                 if status not in SEVERITY:
                     die("%s: duplicates entry %r needs a PASS/WARN/FAIL status" % (path, sid))
-                entries.setdefault(sid, {})["duplicates"] = (status, ["md5"] if status == "FAIL" else [])
+                entries.setdefault(sid, {})["duplicates"] = (status, ["md5"] if status == "FAIL" else [],
+                                                             ["md5"] if status == "WARN" else [])
     return entries
 
 
@@ -74,6 +82,7 @@ def summarize(args):
     required = [s for s in args.require.split(",") if s]
     required_if_pass = [s for s in args.require_if_pass.split(",") if s]
     expected = [k for k in args.expect_outputs.split(",") if k]
+    warn_if_missing = [s for s in args.warn_if_missing.split(",") if s]
     done = set()
     if args.done_file:
         with open(args.done_file, encoding="utf-8") as fh:
@@ -93,11 +102,12 @@ def summarize(args):
     for sid in ids:
         stages = entries.get(sid, {})
         if not stages:
-            rows.append((sid, "FAIL", ["missing:status"]))
+            rows.append((sid, "FAIL", ["missing:status"], []))
             continue
         ordered = sorted(stages, key=lambda s: (STAGE_ORDER.get(s, 99), s))
         status = worst(stages[s][0] for s in ordered)
         failed = ["%s:%s" % (s, name) for s in ordered for name in stages[s][1]]
+        warned = ["%s:%s" % (s, name) for s in ordered for name in stages[s][2]]
         missing = [s for s in required if s not in stages]
         if status != "FAIL" and not missing:
             missing = [s for s in required_if_pass if s not in stages]
@@ -106,11 +116,18 @@ def summarize(args):
         if missing:
             status = "FAIL"
             failed += ["missing:%s" % s for s in missing]
-        rows.append((sid, status, failed))
+        absent = [s for s in warn_if_missing if s not in stages] if status != "FAIL" else []
+        if absent and args.strict:
+            status = "FAIL"
+            failed += ["missing:%s" % s for s in absent]
+        elif absent:
+            status = worst([status, "WARN"])
+            warned += ["missing:%s" % s for s in absent]
+        rows.append((sid, status, failed, warned))
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write("\t".join(HEADER) + "\n")
-        for sid, status, failed in rows:
-            fh.write("%s\t%s\t%s\n" % (sid, status, ",".join(failed) if failed else "-"))
+        for sid, status, failed, warned in rows:
+            fh.write("%s\t%s\t%s\t%s\n" % (sid, status, ",".join(failed) or "-", ",".join(warned) or "-"))
     n_fail = sum(1 for r in rows if r[1] == "FAIL")
     if n_fail:
         sys.stderr.write("%d/%d samples FAIL; see %s\n" % (n_fail, len(rows), args.out))
@@ -146,6 +163,9 @@ def main(argv=None):
     s.add_argument("--done-file", help="finished downstream outputs, one `<kind>:<id>` per line")
     s.add_argument("--expect-outputs", default="",
                    help="comma-separated output kinds every not-yet-FAIL sample must have in --done-file")
+    s.add_argument("--warn-if-missing", default="",
+                   help="comma-separated stages whose absence makes a not-yet-FAIL sample WARN (FAIL with --strict)")
+    s.add_argument("--strict", action="store_true", help="--warn-if-missing gaps are FAIL instead of WARN")
     s.add_argument("--exit-zero", action="store_true", help="exit 0 even if a sample FAILs")
     s.add_argument("jsons", nargs="*")
     s.set_defaults(func=summarize)

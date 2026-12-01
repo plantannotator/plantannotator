@@ -83,6 +83,11 @@ workflow PIPELINE_INITIALISATION {
     )
 
     //
+    // Cross-parameter checks the JSON schema cannot express
+    //
+    validateInputParameters()
+
+    //
     // Create channel from input file provided through params.input
     //
 
@@ -155,6 +160,18 @@ workflow PIPELINE_COMPLETION {
 //
 // Generate methods description for MultiQC
 //
+//
+// Fail at startup on parameter combinations that would only break later
+//
+def validateInputParameters() {
+    if (params.run_fcsgx && !params.fcsgx_db) {
+        error("`--run_fcsgx` needs `--fcsgx_db` (a local FCS-GX database directory, about 470 GB). Provide it or drop `--run_fcsgx`.")
+    }
+    if (params.run_fcsgx && !params.fcsgx_taxid) {
+        error("`--run_fcsgx` needs `--fcsgx_taxid` (NCBI taxonomy id of the sequenced organism, e.g. 4747 for Orchidaceae).")
+    }
+}
+
 def toolCitationText() {
     // TODO nf-core: Optionally add in-text citation tools to this list.
     // Can use ternary operators to dynamically construct based conditions, e.g. params["run_xyz"] ? "Tool (Foo et al. 2023)" : "",

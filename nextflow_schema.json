@@ -87,9 +87,18 @@
                 "busco_lineage": {
                     "type": "string",
                     "default": "liliopsida_odb12",
+                    "pattern": "^[A-Za-z0-9]+(_[A-Za-z0-9]+)*_odb[0-9]+$",
                     "description": "BUSCO lineage dataset used for genome and protein completeness.",
-                    "help_text": "Any BUSCO 6 (odb12) lineage name, e.g. `liliopsida_odb12`, `embryophyta_odb12`.",
+                    "help_text": "A full BUSCO dataset name with its OrthoDB suffix, e.g. `liliopsida_odb12`, `embryophyta_odb12`. BUSCO gets the full name; compleasm gets the part before `_odbNN` plus `--odb odbNN`.",
                     "fa_icon": "fas fa-sitemap"
+                },
+                "busco_lineages_path": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "exists": true,
+                    "description": "Local directory of pre-downloaded BUSCO lineages for offline runs; when unset BUSCO and compleasm download the lineage into each task's work directory.",
+                    "help_text": "Passed to BUSCO as `--download_path` (with `--offline`) and to compleasm as `-L`, so the directory must hold both layouts: `<dir>/lineages/<lineage>/` as written by `busco --download <lineage> --download_path <dir>`, and `<dir>/<bare lineage>_<odb>/` plus its `.done` marker, `eukaryota_<odb>.done`, `placement_files.done` and `file_versions.tsv` as written by `compleasm download <bare lineage> --odb <odb> -L <dir>`. Running both download commands against the same directory produces this. compleasm still tries to refresh `file_versions.tsv` from busco-data.ezlab.org on every run and writes it into this directory when the server is reachable.",
+                    "fa_icon": "fas fa-folder-open"
                 },
                 "genome_completeness_tool": {
                     "type": "string",
@@ -112,7 +121,7 @@
                 },
                 "run_fcsgx": {
                     "type": "boolean",
-                    "description": "Run NCBI FCS-GX foreign-contamination screening (needs `--fcsgx_db`).",
+                    "description": "Run NCBI FCS-GX foreign-contamination screening (needs `--fcsgx_db` and `--fcsgx_taxid`).",
                     "fa_icon": "fas fa-bug"
                 },
                 "fcsgx_db": {
@@ -120,6 +129,13 @@
                     "format": "directory-path",
                     "description": "Path to a local FCS-GX database directory (about 470 GB).",
                     "fa_icon": "fas fa-database"
+                },
+                "fcsgx_taxid": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "NCBI taxonomy id of the sequenced organism, required by `--run_fcsgx` (e.g. 4747 for Orchidaceae).",
+                    "help_text": "One taxid is used for every sample in the run; run samples of different taxa in separate runs.",
+                    "fa_icon": "fas fa-tag"
                 }
             }
         },

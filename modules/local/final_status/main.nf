@@ -7,7 +7,7 @@ process FINAL_STATUS {
         : 'biocontainers/python:3.12.12'}"
 
     input:
-    path(jsons, stageAs: 'status/*')   // raw, duplicates, post (later: metrics) status JSONs
+    path(jsons, stageAs: 'status/*')   // raw, duplicates, post and metrics status JSONs
     val ids                             // every samplesheet id
     val done                            // `<kind>:<id>` for every finished downstream output; also orders this process last
 
@@ -41,7 +41,7 @@ process FINAL_STATUS {
 
     stub:
     """
-    printf 'id\\tstatus\\tfailed_checks\\n' > sample_status.tsv
+    printf 'id\\tstatus\\tfailed_checks\\twarned_checks\\n' > sample_status.tsv
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
