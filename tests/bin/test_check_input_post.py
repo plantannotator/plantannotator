@@ -114,3 +114,46 @@ def test_normalize_id_units():
     for a, b in [("g1.p1", "g1"), ("g2-PA", "g2"), ("g2-RA", "g2"), ("g3.1", "g3"),
                  ("g1.1.p1", "g1"), ("AT1G01010.1", "AT1G01010"), ("geneX", "geneX")]:
         assert ci.normalize_id(a) == b
+
+
+def test_multi_isoform_fallback_to_longest(tmp_path):
+    gff = gff_text([("Vp01g000010", "Vp01g000010.1")]) + \
+        "chr1\tAGAT\tmRNA\t1\t300\t.\t+\t.\tID=Vp01g000010.2;Parent=Vp01g000010\n"
+    ext = faa({"Vp01g000010.2": "MKLVV"})
+    auth = faa({"Vp01g000010.1": "MKL", "Vp01g000010.2": "MKLVV"})
+    r = run(tmp_path, gff, ext, auth)
+    assert check(r, "author_protein_map_rate")["value"] == 1.0
+    c = check(r, "author_protein_seq_identical")
+    assert c["value"] == 0.5 and c["message"].startswith("1/2")
+    amb = check(r, "author_protein_ambiguous_ids")
+    assert amb["value"] == 0.0 and amb["status"] == "PASS"
+
+
+def _collapsed_set(tmp_path, n_exact, n_collapsed):
+    # gene_i with transcripts gi.1 and gi.2 (normalize to gi); authors use "gi" via gene exact
+    # for exact; collapsed authors use "gi.p1" -> normalized key gi shared by gi.1/gi.2
+    gff, ext, auth = "##gff-version 3\n", {}, {}
+    for i in range(n_exact + n_collapsed):
+        g = "G%d" % i
+        gff += "chr1\tA\tgene\t1\t9\t.\t+\t.\tID=%s\n" % g
+        for s in (1, 2):
+            gff += "chr1\tA\tmRNA\t1\t9\t.\t+\t.\tID=t%d.%d;Parent=%s\n" % (i, s, g)
+        ext["t%d.1" % i] = "MKL"
+        auth["t%d.1" % i if i < n_exact else "t%d.p1" % i] = "MKL"
+    return gff, faa(ext), faa(auth)
+
+
+def test_collapsed_ids_warn_not_fail(tmp_path):
+    r = run(tmp_path, *_collapsed_set(tmp_path, 1, 9))
+    amb = check(r, "author_protein_ambiguous_ids")
+    assert amb["value"] == 0.9 and amb["status"] == "WARN"
+    assert check(r, "author_protein_map_rate")["status"] == "PASS"
+    assert r["status"] == "WARN"
+    names = [c["name"] for c in r["checks"]]
+    assert names.index("author_protein_ambiguous_ids") == names.index("author_protein_map_rate") + 1
+
+
+def test_exact_ids_not_ambiguous(tmp_path):
+    r = run(tmp_path, *_collapsed_set(tmp_path, 10, 0))
+    amb = check(r, "author_protein_ambiguous_ids")
+    assert amb["value"] == 0.0 and amb["status"] == "PASS" and r["status"] == "PASS"

@@ -195,18 +195,17 @@ def clean_seq(s):
     return s.rstrip("*").upper()
 
 
+def _norm_index(ids):
+    """normalized key -> sorted list of distinct IDs sharing it."""
+    idx = {}
+    for i in ids:
+        idx.setdefault(normalize_id(i), set()).add(i)
+    return {k: sorted(v) for k, v in idx.items()}
+
+
 def author_checks(author, genes, tx, ext, min_map):
-    t_by_norm, g_by_norm, ambiguous = {}, {}, 0
-    for t in tx:
-        k = normalize_id(t)
-        if k in t_by_norm:
-            ambiguous += 1
-        else:
-            t_by_norm[k] = t
-    for g in set(g for g in tx.values() if g):
-        g_by_norm.setdefault(normalize_id(g), g)
-    for g in genes:
-        g_by_norm.setdefault(normalize_id(g), g)
+    all_genes = set(genes) | set(g for g in tx.values() if g)
+    t_norm, g_norm = _norm_index(tx), _norm_index(all_genes)
     # longest extracted isoform per gene
     longest = {}
     for t, seq in ext.items():
@@ -214,24 +213,40 @@ def author_checks(author, genes, tx, ext, min_map):
         if g and (g not in longest or len(seq) > len(ext[longest[g]])):
             longest[g] = t
     n_map = compared = identical = 0
+    ambiguous = []
     for aid, aseq in author:
         k = normalize_id(aid)
-        ref = None
-        if k in t_by_norm:
-            t = t_by_norm[k]
-            ref = t if t in ext else None
-            n_map += 1
-        elif k in g_by_norm:
-            ref = longest.get(g_by_norm[k])
-            n_map += 1
+        t = g = None
+        if aid in tx:                      # 1. exact transcript
+            t = aid
+        elif aid in all_genes:             # 2. exact gene
+            g = aid
+        elif k in t_norm:                  # 3. normalized transcript
+            t = t_norm[k][0]
+            if len(t_norm[k]) > 1:
+                ambiguous.append(aid)
+        elif k in g_norm:                  # 4. normalized gene
+            g = g_norm[k][0]
+            if len(g_norm[k]) > 1:
+                ambiguous.append(aid)
+        else:
+            continue
+        n_map += 1
+        if t is not None:
+            ref = t if t in ext else longest.get(tx.get(t))
+        else:
+            ref = longest.get(g)
         if ref is not None:
             compared += 1
             identical += clean_seq(aseq) == clean_seq(ext[ref])
-    rate = round(n_map / len(author), 4) if author else 0.0
-    msg = "%d/%d author proteins map to GFF transcript or gene IDs" % (n_map, len(author))
-    if ambiguous:
-        msg += "; %d GFF transcript IDs share a normalized key (ambiguous)" % ambiguous
-    checks = [check("author_protein_map_rate", "PASS" if rate >= min_map else "FAIL", rate, msg)]
+    n = len(author)
+    rate = round(n_map / n, 4) if n else 0.0
+    checks = [check("author_protein_map_rate", "PASS" if rate >= min_map else "FAIL", rate,
+                    "%d/%d author proteins map to GFF transcript or gene IDs" % (n_map, n))]
+    afrac = round(len(ambiguous) / n, 4) if n else 0.0
+    checks.append(check("author_protein_ambiguous_ids", "WARN" if afrac > 0.10 else "PASS", afrac,
+                        "%d author proteins resolved only via a normalized key shared by 2+ GFF IDs%s"
+                        % (len(ambiguous), (": " + ", ".join(ambiguous[:MAX_EXAMPLES])) if ambiguous else "")))
     if compared:
         frac = round(identical / compared, 4)
         checks.append(check("author_protein_seq_identical", "PASS" if frac >= 0.90 else "WARN", frac,
