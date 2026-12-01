@@ -7,7 +7,8 @@ summarize: read status JSONs from every stage and write one TSV row per sample
       duplicates JSON  {"<id>": {"status", "duplicates_with": [...]}, ...}
     A sample's status is the worst status over all its entries. failed_checks
     lists `<stage>:<check>` for every FAIL check (duplicates FAIL is
-    `duplicates:md5`; a FAIL stage without a FAIL check is `<stage>:status`), or
+    `duplicates:md5`, an input that could not be read is `duplicates:unreadable_<kind>`;
+    a FAIL stage without a FAIL check is `<stage>:status`), or
     `-`; warned_checks lists every WARN check the same way. A sample with no entry
     at all is FAIL `missing:status`. `--require`
     stages must exist for every sample (else `missing:<stage>`); `--require-if-pass`
@@ -69,11 +70,15 @@ def load_entries(paths):
             entries.setdefault(sid, {})[stage] = (status, failed, warned)
         elif all(isinstance(rec, dict) for rec in obj.values()):
             for sid, rec in obj.items():
-                status = rec.get("status") if isinstance(rec, dict) else None
+                status = rec.get("status")
                 if status not in SEVERITY:
                     die("%s: duplicates entry %r needs a PASS/WARN/FAIL status" % (path, sid))
-                entries.setdefault(sid, {})["duplicates"] = (status, ["md5"] if status == "FAIL" else [],
-                                                             ["md5"] if status == "WARN" else [])
+                # An unreadable input (md5 marker UNREADABLE) is FAIL, named per file kind
+                # (`unreadable_<kind>`); a duplicate is `md5`, in failed or warned by the status.
+                unreadable = ["unreadable_%s" % k for k in rec.get("unreadable", [])]
+                md5 = ["md5"] if status != "PASS" and (rec.get("duplicates_with") or not unreadable) else []
+                entries.setdefault(sid, {})["duplicates"] = (
+                    status, unreadable + (md5 if status == "FAIL" else []), md5 if status == "WARN" else [])
         else:
             die("%s: neither a stage JSON (string \"stage\", list \"checks\") nor a duplicates JSON "
                 "(id -> object)" % path)

@@ -12,7 +12,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = [ [ id:'good' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/good.gff3") ]
+                input[0] = [ [ id:'good' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/good.gff3"), [] ]
                 """
             }
         }
@@ -30,7 +30,7 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = [ [ id:'bad' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/bad_seqid.gff3") ]
+                input[0] = [ [ id:'bad' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/bad_seqid.gff3"), [] ]
                 """
             }
         }
@@ -47,13 +47,31 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = [ [ id:'good' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/good.gff3") ]
+                input[0] = [ [ id:'good' ], file("${projectDir}/tests/fixtures/raw/good.fa"), file("${projectDir}/tests/fixtures/raw/good.gff3"), [] ]
                 """
             }
         }
         then {
             assert process.success
             assert path(process.out.json[0][1]).json.id == 'good'
+        }
+    }
+
+    test("truncated gz input - sample FAIL, not a task error") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'trunc' ], file("${projectDir}/tests/fixtures/raw/truncated.fa.gz"), file("${projectDir}/tests/fixtures/raw/good.gff3"), file("${projectDir}/tests/fixtures/raw/truncated.fa.gz") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def j = path(process.out.json[0][1]).json
+            assert j.status == 'FAIL'
+            def c = j.checks.find { it.name == 'input_readable' }
+            assert c.status == 'FAIL' && c.value == 2
+            assert c.message.contains('fasta truncated.fa.gz') && c.message.contains('protein truncated.fa.gz')
         }
     }
 }

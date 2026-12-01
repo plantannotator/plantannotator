@@ -292,3 +292,15 @@ def test_ids_named_like_json_keys_are_classified_by_shape(tmp_path):
 def test_json_of_unknown_shape_is_pipeline_error(tmp_path):
     p, _ = summarize(tmp_path, ["a"], [("x.json", {"a": "PASS"})])
     assert p.returncode == 2 and "x.json" in p.stderr
+
+
+def test_unreadable_input_named_in_failed_checks(tmp_path):
+    objs = [("a.raw.json", stage("a", "raw", "FAIL", [("input_readable", "FAIL")])),
+            ("g.raw.json", stage("g", "raw", "PASS")),
+            ("g.post.json", stage("g", "post", "PASS")),
+            ("duplicates.json", {"a": {"status": "FAIL", "duplicates_with": [], "unreadable": ["fasta", "protein"]},
+                                 "g": {"status": "PASS", "duplicates_with": []}})]
+    p, rows = summarize(tmp_path, ["a", "g"], objs, extra=("--exit-zero",))
+    assert p.returncode == 0, p.stderr
+    assert rows == [HEADER, "a\tFAIL\traw:input_readable,duplicates:unreadable_fasta,duplicates:unreadable_protein\t-",
+                    "g\tPASS\t-\t-"]

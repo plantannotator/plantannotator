@@ -26,6 +26,8 @@ Samples (files written next to this script):
              agat_convert_sp_gxf2gxf.pl die (exit 25) -> tests per-sample crash isolation
   author_unmapped.protein.faa  author proteins whose ids match nothing in author.gff3
              (post-check map rate 0 -> FAIL); used with author.fa/author.gff3
+  trunc_fasta / trunc_gff / trunc_protein  full models whose FASTA, GFF or author protein is a
+             gzip cut in half (a truncated download): each must FAIL alone, not abort the run
 """
 import gzip
 import io
@@ -142,12 +144,20 @@ def write(name, text, gz=False):
         fh.write(data)
 
 
+def write_truncated_gz(name, text):
+    """A single-member gzip cut in half: reading it raises EOFError / gzip exits 1."""
+    data = gzip_member(text.encode())
+    with open(os.path.join(HERE, name), "wb") as fh:
+        fh.write(data[: len(data) // 2])
+
+
 def genome_fasta(genome):
     return fasta_text(sorted(genome.items()))
 
 
 def main():
-    seeds = {"good": 1, "bad_seqid": 2, "dup": 3, "cds_only": 4, "author": 5, "gz": 6, "agat_crash": 7}
+    seeds = {"good": 1, "bad_seqid": 2, "dup": 3, "cds_only": 4, "author": 5, "gz": 6, "agat_crash": 7,
+             "trunc_fasta": 8, "trunc_gff": 9, "trunc_protein": 10}
     genomes = {k: build(v) for k, v in seeds.items()}
 
     write("good.fa", genome_fasta(genomes["good"]))
@@ -185,6 +195,16 @@ def main():
     write("author.expected.clean.faa", fasta_text([(n, p.rstrip("*")) for n, p in author]))
     write("author_unmapped.protein.faa", fasta_text([("unrelated_%d" % i, p) for i, (_, p) in enumerate(author, 1)]))
 
+    write_truncated_gz("trunc_fasta.fa.gz", genome_fasta(genomes["trunc_fasta"]))
+    write("trunc_fasta.gff3", gff_text("tf_"))
+    write("trunc_gff.fa", genome_fasta(genomes["trunc_gff"]))
+    write_truncated_gz("trunc_gff.gff3.gz", gff_text("tg_"))
+    g = genomes["trunc_protein"]
+    write("trunc_protein.fa", genome_fasta(g))
+    write("trunc_protein.gff3", gff_text("tp_"))
+    write_truncated_gz("trunc_protein.faa.gz", fasta_text(
+        [("tp_%s.t1" % gene, translate(tx_cds(g, seqid, strand, ex1))) for gene, seqid, strand, ex1, _ in LAYOUT]))
+
     sheets = {
         "samplesheet_mixed.csv": ["good", "bad_seqid", "dupA", "dupB"],
         "samplesheet_dup.csv": ["dupA", "dupB"],
@@ -199,6 +219,11 @@ def main():
     write("samplesheet_gz.csv", "id,fasta,gff,protein\n"
           "good,@FIX@/good.fa,@FIX@/good.gff3,\n"
           "gz,@FIX@/gz.fa.gz,@FIX@/gz.gff3.gz,\n")
+    write("samplesheet_unreadable.csv", "id,fasta,gff,protein\n"
+          "good,@FIX@/good.fa,@FIX@/good.gff3,\n"
+          "trunc_fasta,@FIX@/trunc_fasta.fa.gz,@FIX@/trunc_fasta.gff3,\n"
+          "trunc_gff,@FIX@/trunc_gff.fa,@FIX@/trunc_gff.gff3.gz,\n"
+          "trunc_protein,@FIX@/trunc_protein.fa,@FIX@/trunc_protein.gff3,@FIX@/trunc_protein.faa.gz\n")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,5 @@
+id,fasta,gff,protein
+good,@FIX@/good.fa,@FIX@/good.gff3,
+trunc_fasta,@FIX@/trunc_fasta.fa.gz,@FIX@/trunc_fasta.gff3,
+trunc_gff,@FIX@/trunc_gff.fa,@FIX@/trunc_gff.gff3.gz,
+trunc_protein,@FIX@/trunc_protein.fa,@FIX@/trunc_protein.gff3,@FIX@/trunc_protein.faa.gz

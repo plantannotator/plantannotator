@@ -66,7 +66,7 @@ nextflow_process {
         }
     }
 
-    test("truncated gz fails instead of recording the empty-input md5") {
+    test("truncated gz is recorded as UNREADABLE, never as the empty-input md5") {
         when {
             process {
                 """
@@ -75,7 +75,12 @@ nextflow_process {
             }
         }
         then {
-            assert process.failed
+            // not a task error: one bad file must not stop the other samples (spec 5.1)
+            assert process.success
+            def md5 = path(process.out.tsv[0]).readLines().collectEntries { def c = it.split('\t'); [(c[1]): c[2]] }
+            assert md5.fasta == 'UNREADABLE'
+            assert md5.gff ==~ /[0-9a-f]{32}/
+            assert !md5.values().contains('d41d8cd98f00b204e9800998ecf8427e')
         }
     }
 

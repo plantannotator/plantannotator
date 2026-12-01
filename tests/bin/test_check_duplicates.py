@@ -81,3 +81,20 @@ def test_malformed_lines_are_script_errors(tmp_path):
     for raw in ("A\tfasta\n", "A\tbogus\tm1\n", "A\tfasta\tm1\textra\n"):
         p = run(tmp_path, None, raw=raw, check=False)
         assert p.returncode != 0 and p.stderr.strip()
+
+
+def test_unreadable_marker_fails_sample_and_is_never_a_duplicate(tmp_path):
+    # MD5_INPUTS writes UNREADABLE when a file cannot be decompressed; two such samples are
+    # not duplicates of each other, and the FAIL holds even with --allow-duplicate
+    for extra in ((), ("--allow-duplicate",)):
+        j = run(tmp_path, [("a", "fasta", "UNREADABLE"), ("a", "gff", "x1"),
+                           ("b", "fasta", "UNREADABLE"), ("b", "gff", "x2"),
+                           ("c", "fasta", "y1"), ("c", "gff", "y2"), ("c", "protein", "UNREADABLE")], extra=extra)
+        assert j["a"] == {"status": "FAIL", "duplicates_with": [], "unreadable": ["fasta"]}
+        assert j["b"] == {"status": "FAIL", "duplicates_with": [], "unreadable": ["fasta"]}
+        assert j["c"] == {"status": "FAIL", "duplicates_with": [], "unreadable": ["protein"]}
+
+
+def test_readable_samples_have_no_unreadable_key(tmp_path):
+    j = run(tmp_path, [("a", "fasta", "x1"), ("b", "fasta", "x2")])
+    assert j["a"] == {"status": "PASS", "duplicates_with": []}

@@ -192,4 +192,37 @@ nextflow_pipeline {
             assert workflow.stdout.any { it.contains('FINAL_STATUS_EXIT') }
         }
     }
+
+    test("a truncated gz FASTA, GFF or protein FAILs only its own sample") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_unreadable.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = new File("${fix}/samplesheet_unreadable.csv").text.replace('@FIX@', fix)
+                input = sheet.absolutePath
+            }
+        }
+        then {
+            // spec 5.1: the bad samples stop at the gate, the good one completes, the run exits non-zero
+            assert workflow.failed
+            assert workflow.stdout.any { it.contains('FINAL_STATUS_EXIT') }
+            assert path("$outputDir/good/sequences/good.protein.annotation.faa").exists()
+            for (id in ['trunc_fasta', 'trunc_gff', 'trunc_protein']) {
+                assert !path("$outputDir/${id}/sequences").exists()
+                def c = path("$outputDir/${id}/qc/${id}.raw_check.json").json.checks.find { it.name == 'input_readable' }
+                assert c.status == 'FAIL' && c.message.contains('truncated or corrupt')
+            }
+            def md5 = path("$outputDir/trunc_protein/qc/trunc_protein.md5.tsv").readLines().collectEntries { def c = it.split('\t'); [(c[1]): c[2]] }
+            assert md5.protein == 'UNREADABLE' && md5.fasta ==~ /[0-9a-f]{32}/
+            assert path("$outputDir/pipeline_info/duplicates.json").json.trunc_gff.unreadable == ['gff']
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st == ["id\tstatus\tfailed_checks\twarned_checks",
+                          "good\tWARN\t-\tmetrics:busco_protein_complete",
+                          "trunc_fasta\tFAIL\traw:input_readable,duplicates:unreadable_fasta\t-",
+                          "trunc_gff\tFAIL\traw:input_readable,duplicates:unreadable_gff\t-",
+                          "trunc_protein\tFAIL\traw:input_readable,duplicates:unreadable_protein\t-"]
+        }
+    }
 }

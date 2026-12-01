@@ -7,7 +7,7 @@ process CHECK_INPUT_RAW {
         : 'biocontainers/python:3.12.12'}"
 
     input:
-    tuple val(meta), path(fasta), path(gff)
+    tuple val(meta), path(fasta), path(gff), path(protein, stageAs: "protein/*")   // protein: author FASTA or []
 
     output:
     tuple val(meta), path("*.raw_check.json"), emit: json
@@ -19,11 +19,13 @@ process CHECK_INPUT_RAW {
     script:
     def args   = task.ext.args ?: ''
     def prefix = task.ext.prefix ?: "${meta.id}"
+    def prot   = protein ? "--protein ${protein}" : ''
     """
     check_input.py raw \\
         --id ${meta.id} \\
         --fasta ${fasta} \\
         --gff ${gff} \\
+        ${prot} \\
         ${args} \\
         --out ${prefix}.raw_check.json
 

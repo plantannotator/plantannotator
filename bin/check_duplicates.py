@@ -5,9 +5,12 @@ Input table (TSV, optional header `id<TAB>kind<TAB>md5`): one row per
 sample/kind, kind in {fasta, gff, protein}. md5 is computed on decompressed
 content upstream. Only samples with different ids are compared, and only
 within the same kind. An empty md5 or `-` means "no file" and is ignored.
+`UNREADABLE` means the file could not be decompressed / read to the end: that
+sample is FAIL (also with --allow-duplicate) and the marker is never compared.
 
 Output JSON (sorted keys): {"<id>": {"status": "PASS|WARN|FAIL",
-"duplicates_with": ["<otherid>:<kind>", ...]}}, one entry per id seen.
+"duplicates_with": ["<otherid>:<kind>", ...]}}, one entry per id seen, plus
+"unreadable": [<kind>, ...] for a sample with an UNREADABLE file.
 
 Exit 0 after writing the report; non-zero means a malformed table, which is a
 pipeline error rather than a sample status. Standard library only.
@@ -18,13 +21,15 @@ import sys
 from collections import defaultdict
 
 KINDS = ("fasta", "gff", "protein")
+UNREADABLE = "UNREADABLE"
 HEADER = ["id", "kind", "md5"]
 
 
 def read_table(path):
-    """Return ({kind: {md5: set(ids)}}, set of all ids)."""
+    """Return ({kind: {md5: set(ids)}}, set of all ids, {id: [unreadable kinds]})."""
     groups = {k: defaultdict(set) for k in KINDS}
     ids = set()
+    unreadable = defaultdict(list)
     with open(path, "r", encoding="utf-8-sig", newline="") as fh:
         for n, raw in enumerate(fh, 1):
             line = raw.rstrip("\r\n")
@@ -43,8 +48,11 @@ def read_table(path):
             ids.add(sid)
             if md5 in ("", "-"):
                 continue
+            if md5 == UNREADABLE:
+                unreadable[sid].append(kind)
+                continue
             groups[kind][md5].add(sid)
-    return groups, ids
+    return groups, ids, unreadable
 
 
 def main():
@@ -55,7 +63,7 @@ def main():
     ap.add_argument("--out", required=True, help="output JSON path")
     args = ap.parse_args()
 
-    groups, ids = read_table(args.table)
+    groups, ids, unreadable = read_table(args.table)
     partners = {i: set() for i in ids}
     for kind, by_md5 in groups.items():
         for members in by_md5.values():
@@ -65,6 +73,9 @@ def main():
     dup_status = "WARN" if args.allow_duplicate else "FAIL"
     report = {i: {"status": dup_status if partners[i] else "PASS",
                   "duplicates_with": sorted(partners[i])} for i in ids}
+    for i, kinds in unreadable.items():
+        report[i]["status"] = "FAIL"
+        report[i]["unreadable"] = sorted(set(kinds), key=KINDS.index)
     with open(args.out, "w") as fh:
         json.dump(report, fh, indent=2, sort_keys=True)
         fh.write("\n")

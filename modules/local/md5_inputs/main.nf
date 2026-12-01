@@ -22,20 +22,22 @@ process MD5_INPUTS {
     set -euo pipefail
 
     # md5 of the decompressed content. gzip is detected by magic bytes (the image's
-    # "zcat -f" does not pass plain files through). A failing gzip (e.g. truncated
-    # file) must abort the task, so no command substitution inside printf args.
+    # "zcat -f" does not pass plain files through). A file that cannot be read to the end
+    # (e.g. a truncated download) is recorded as UNREADABLE, never as an md5 (in particular not
+    # the empty-input md5): check_duplicates.py then FAILs that sample only (spec 5.1), and the
+    # run goes on for the others.
     md5_of() {
         local m magic
         magic=\$(head -c 2 "\$1" | od -An -tx1 | tr -d ' \\n')
         if [ "\$magic" = "1f8b" ]; then
-            m=\$(gzip -dc "\$1" | md5sum)
+            m=\$(gzip -dc "\$1" | md5sum) || m=""
         else
-            m=\$(md5sum < "\$1")
+            m=\$(md5sum < "\$1") || m=""
         fi
         m=\${m%% *}
         if [ -z "\$m" ]; then
-            echo "ERROR: empty md5 for \$1" >&2
-            exit 1
+            echo "WARNING: cannot read \$1 to the end (truncated or corrupt?); recorded as UNREADABLE" >&2
+            m=UNREADABLE
         fi
         printf '%s\\t%s\\t%s\\n' '${meta.id}' "\$2" "\$m"
     }

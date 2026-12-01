@@ -43,7 +43,7 @@ workflow INPUT_QC {
     CHECK_DUPLICATES(MD5_INPUTS.out.tsv.collect(), params.allow_duplicate)
     ch_versions = ch_versions.mix(CHECK_DUPLICATES.out.versions)
 
-    CHECK_INPUT_RAW(ch_input.map { meta, fasta, gff, _protein -> [ meta, fasta, gff ] })
+    CHECK_INPUT_RAW(ch_input)
     ch_versions = ch_versions.mix(CHECK_INPUT_RAW.out.versions.first())
 
     // Gate status per sample = worst of the raw status and its duplicates.json entry.

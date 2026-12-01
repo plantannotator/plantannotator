@@ -52,7 +52,7 @@ def test_inventory_keys_always_present(tmp_path):
     assert inv["gene"] == 0 and inv["mRNA"] == 0 and inv["CDS"] == 0
 def test_check_names_and_inventory_status(tmp_path):
     r = run("good.fa", "cds_only.gff3", tmp_path)
-    assert [c["name"] for c in r["checks"]] == ["fasta_duplicate_ids", "gff_seqid_in_fasta",
+    assert [c["name"] for c in r["checks"]] == ["input_readable", "fasta_duplicate_ids", "gff_seqid_in_fasta",
                                                  "gff_coords_in_bounds", "gff_feature_inventory"]
     assert check(r, "gff_feature_inventory")["status"] == "WARN"
 
@@ -92,3 +92,66 @@ def test_coord_edge_cases(tmp_path, start, end, status, value):
                    "chr1\tt\tmRNA\t1\t10\t.\t+\t.\tID=m1;Parent=g1\n" % (start, end))
     c = check(run("good.fa", str(gff), tmp_path), "gff_coords_in_bounds")
     assert c["status"] == status and c["value"] == value
+
+
+# --- unreadable (truncated / corrupt) inputs: a sample FAIL, never a script error (spec 5.1) ---
+def _corrupt(tmp_path, name, src, mode):
+    data = gzip.compress((F / src).read_bytes(), mtime=0)
+    if mode == "truncated":
+        data = data[: len(data) // 2]
+    elif mode == "garbage":
+        data = data[:10] + bytes(range(256)) * 4   # valid gzip header, corrupt deflate stream
+    p = tmp_path / name
+    p.write_bytes(data)
+    return p
+
+
+def run_raw(tmp_path, fa, gff, protein=None):
+    out = tmp_path / "o.json"
+    cmd = [sys.executable, "bin/check_input.py", "raw", "--id", "t", "--fasta", str(fa),
+           "--gff", str(gff), "--out", str(out)]
+    if protein is not None:
+        cmd += ["--protein", str(protein)]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return json.loads(out.read_text())
+
+
+@pytest.mark.parametrize("mode", ["truncated", "garbage"])
+def test_corrupt_gz_fasta_is_sample_fail(tmp_path, mode):
+    r = run_raw(tmp_path, _corrupt(tmp_path, "bad.fa.gz", "good.fa", mode), F / "good.gff3")
+    c = check(r, "input_readable")
+    assert r["status"] == "FAIL" and c["status"] == "FAIL"
+    assert "fasta" in c["message"] and "bad.fa.gz" in c["message"]
+    assert r["gff_model"] == "none" and r["feature_inventory"]["gene"] == 0
+
+
+def test_committed_truncated_fixture_is_sample_fail(tmp_path):
+    r = run_raw(tmp_path, F / "truncated.fa.gz", F / "good.gff3")
+    assert r["status"] == "FAIL" and check(r, "input_readable")["status"] == "FAIL"
+
+
+@pytest.mark.parametrize("mode", ["truncated", "garbage"])
+def test_corrupt_gz_gff_is_sample_fail(tmp_path, mode):
+    r = run_raw(tmp_path, F / "good.fa", _corrupt(tmp_path, "bad.gff3.gz", "good.gff3", mode))
+    c = check(r, "input_readable")
+    assert r["status"] == "FAIL" and "gff" in c["message"] and "bad.gff3.gz" in c["message"]
+
+
+def test_corrupt_gz_protein_is_sample_fail(tmp_path):
+    r = run_raw(tmp_path, F / "good.fa", F / "good.gff3", _corrupt(tmp_path, "bad.faa.gz", "good.fa", "truncated"))
+    c = check(r, "input_readable")
+    assert r["status"] == "FAIL" and "protein" in c["message"] and "bad.faa.gz" in c["message"]
+
+
+def test_readable_protein_passes(tmp_path):
+    r = run_raw(tmp_path, F / "good.fa", F / "good.gff3", F / "good.fa.gz")
+    c = check(r, "input_readable")
+    assert r["status"] == "PASS" and c["status"] == "PASS" and "protein" in c["message"]
+
+
+def test_every_unreadable_file_is_named(tmp_path):
+    r = run_raw(tmp_path, _corrupt(tmp_path, "bad.fa.gz", "good.fa", "truncated"),
+                _corrupt(tmp_path, "bad.gff3.gz", "good.gff3", "garbage"))
+    c = check(r, "input_readable")
+    assert c["value"] == 2 and "bad.fa.gz" in c["message"] and "bad.gff3.gz" in c["message"]

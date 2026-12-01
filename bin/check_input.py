@@ -5,17 +5,26 @@ Subcommands:
   raw   check a raw genome FASTA + GFF3 pair (first QC gate)
   post  check normalized GFF3 + extracted proteins (+ optional author proteins)
 
-The script always exits 0 after writing its JSON report; a non-zero exit means
-the script itself failed (e.g. unreadable or corrupt input), which is a
-pipeline error rather than a sample FAIL. Standard library only; sequences are
-streamed so only {seqid: length} is kept in memory.
+An input that cannot be read to the end (truncated or corrupt gzip, I/O error)
+is a sample FAIL (`input_readable` in raw, `author_protein_readable` in post), so
+one bad download stops only its own sample. The script always exits 0 after
+writing its JSON report; a non-zero exit means the script itself failed (e.g. a
+malformed --raw-report), which is a pipeline error rather than a sample FAIL.
+Standard library only; sequences are streamed so only {seqid: length} is kept
+in memory.
 """
 import argparse
 import gzip
 import json
+import os
 import re
 import sys
+import zlib
 from collections import Counter
+
+# What reading a truncated / corrupt (gzip) file raises: EOFError (truncated stream),
+# gzip.BadGzipFile and other OSError (bad header, I/O), zlib.error (corrupt deflate data).
+READ_ERRORS = (EOFError, OSError, zlib.error)
 
 SEVERITY = {"PASS": 0, "WARN": 1, "FAIL": 2}
 MAX_EXAMPLES = 5
@@ -104,16 +113,56 @@ def check(name, status, value, message):
     return {"name": name, "status": status, "value": value, "message": message}
 
 
-def run_raw(args):
-    seqlen, dups = fasta_lengths(args.fasta)
-    inv, missing, n_bad, bad_examples, short_lines, total = parse_gff(args.gff, seqlen)
-    model = gff_model(inv)
+def read_error(kind, path, err):
+    return "cannot read %s %s to the end (%s: %s); truncated or corrupt file?" % (
+        kind, os.path.basename(path), type(err).__name__, err or "no detail")
 
-    inventory = dict(inv)
-    for key in ("gene", "mRNA", "CDS"):
-        inventory.setdefault(key, 0)
+
+def consume_fasta(path):
+    """Read a FASTA to the end; return the number of records."""
+    n = 0
+    with open_text(path) as fh:
+        for line in fh:
+            n += line.startswith(">")
+    return n
+
+
+def write_json(path, obj):
+    with open(path, "w") as fh:
+        json.dump(obj, fh, indent=2)
+        fh.write("\n")
+
+
+def run_raw(args):
+    inventory = {"gene": 0, "mRNA": 0, "CDS": 0}
+    errors, read_ok = [], []
+    try:
+        seqlen, dups = fasta_lengths(args.fasta)
+        read_ok.append("fasta")
+    except READ_ERRORS as e:
+        errors.append(read_error("fasta", args.fasta, e))
+    try:  # read the GFF even when the FASTA failed, so every unreadable file is named
+        inv, missing, n_bad, bad_examples, short_lines, total = parse_gff(args.gff, seqlen if not errors else {})
+        read_ok.append("gff")
+    except READ_ERRORS as e:
+        errors.append(read_error("gff", args.gff, e))
+    if args.protein:
+        try:
+            consume_fasta(args.protein)
+            read_ok.append("protein")
+        except READ_ERRORS as e:
+            errors.append(read_error("protein", args.protein, e))
+    if errors:
+        # Partial results of an unreadable input are discarded: no structural verdict on half a file.
+        write_json(args.out, {"id": args.id, "stage": "raw", "status": "FAIL",
+                              "checks": [check("input_readable", "FAIL", len(errors), "; ".join(errors))],
+                              "feature_inventory": inventory, "gff_model": "none"})
+        return 0
+    model = gff_model(inv)
+    inventory.update(inv)
 
     checks = [
+        check("input_readable", "PASS", 0, "read to the end: " + ", ".join(read_ok)),
         check("fasta_duplicate_ids", "FAIL" if dups else "PASS", len(dups),
               "duplicated FASTA IDs: " + ", ".join(dups[:MAX_EXAMPLES]) if dups
               else "no duplicated FASTA IDs"),
@@ -130,11 +179,8 @@ def run_raw(args):
               % (model, total, short_lines)),
     ]
     status = max((c["status"] for c in checks), key=SEVERITY.get)
-    report = {"id": args.id, "stage": "raw", "status": status, "checks": checks,
-              "feature_inventory": inventory, "gff_model": model}
-    with open(args.out, "w") as fh:
-        json.dump(report, fh, indent=2)
-        fh.write("\n")
+    write_json(args.out, {"id": args.id, "stage": "raw", "status": status, "checks": checks,
+                          "feature_inventory": inventory, "gff_model": model})
     return 0
 
 
@@ -413,7 +459,14 @@ def run_post(args):
     if args.raw_report:
         checks.append(transcript_count_check(args.raw_report, gff["n_tx_lines"]))
     if args.author_proteins:
-        checks += author_checks(read_fasta_seqs(args.author_proteins), gff, ext, args.min_protein_map)
+        try:
+            author = read_fasta_seqs(args.author_proteins)
+        except READ_ERRORS as e:
+            author = None
+            checks.append(check("author_protein_readable", "FAIL", None,
+                                read_error("author protein", args.author_proteins, e)))
+        if author is not None:
+            checks += author_checks(author, gff, ext, args.min_protein_map)
     status = max((c["status"] for c in checks), key=SEVERITY.get)
     with open(args.out, "w") as fh:
         json.dump({"id": args.id, "stage": "post", "status": status, "checks": checks}, fh, indent=2)
@@ -428,6 +481,7 @@ def build_parser():
     raw.add_argument("--id", required=True)
     raw.add_argument("--fasta", required=True)
     raw.add_argument("--gff", required=True)
+    raw.add_argument("--protein", help="author protein FASTA: only checked to be readable to the end")
     raw.add_argument("--out", required=True)
     raw.set_defaults(func=run_raw)
     post = sub.add_parser("post", help="check normalized GFF3 + extracted/author proteins")

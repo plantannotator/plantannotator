@@ -314,3 +314,21 @@ def test_raw_report_without_inventory_is_script_error(tmp_path):
                         "--gff", str(tmp_path / "g.gff3"), "--extracted-proteins", str(tmp_path / "e.faa"),
                         "--raw-report", str(raw), "--out", str(tmp_path / "o.json")], capture_output=True, text=True)
     assert p.returncode != 0 and "feature_inventory" in p.stderr
+
+
+def test_unreadable_author_protein_is_sample_fail(tmp_path):
+    import gzip as _gz
+    gff, ext = _n_genes(3)
+    (tmp_path / "g.gff3").write_text(gff)
+    (tmp_path / "e.faa").write_text(ext)
+    bad = tmp_path / "a.faa.gz"
+    bad.write_bytes(_gz.compress(ext.encode() * 50, mtime=0)[:40])
+    p = subprocess.run([sys.executable, "bin/check_input.py", "post", "--id", "t",
+                        "--gff", str(tmp_path / "g.gff3"), "--extracted-proteins", str(tmp_path / "e.faa"),
+                        "--author-proteins", str(bad), "--out", str(tmp_path / "o.json")],
+                       capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    r = json.loads((tmp_path / "o.json").read_text())
+    c = check(r, "author_protein_readable")
+    assert r["status"] == "FAIL" and c["status"] == "FAIL" and "a.faa.gz" in c["message"]
+    assert not any(x["name"] == "author_protein_map_rate" for x in r["checks"])
