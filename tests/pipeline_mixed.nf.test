@@ -1,0 +1,153 @@
+nextflow_pipeline {
+
+    name "Pipeline: input QC gate and sequence preparation"
+    script "../main.nf"
+    tag "pipeline"
+    tag "pipeline_mixed"
+
+    // Fixture sheets list files as @FIX@/<name>; each test writes a copy with the absolute
+    // fixture dir into $outputDir (nf-schema resolves relative paths against the launch dir).
+    // Regenerate fixtures with tests/fixtures/pipeline/make_fixtures.py.
+
+    test("good sample completes, bad samples stop, run exits non-zero") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_mixed.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = new File("${fix}/samplesheet_mixed.csv").text.replace('@FIX@', fix)
+                input = sheet.absolutePath
+            }
+        }
+        then {
+            assert workflow.failed                                            // FINAL_STATUS exit 1
+            assert path("$outputDir/good/sequences/good.protein.annotation.faa").exists()
+            assert path("$outputDir/good/sequences/good.cds.fna").exists()
+            assert path("$outputDir/good/sequences/good.protein.longest.faa").exists()
+            assert !path("$outputDir/bad_seqid/sequences").exists()
+            assert !path("$outputDir/dupA/sequences").exists()
+            assert !path("$outputDir/dupB/sequences").exists()
+            // bad samples keep their QC evidence
+            assert path("$outputDir/bad_seqid/qc/bad_seqid.raw_check.json").json.status == 'FAIL'
+            assert path("$outputDir/pipeline_info/duplicates.json").json.dupA.status == 'FAIL'
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st[0] == "id\tstatus\tfailed_checks"
+            assert st.size() == 5
+            assert st.any { it == "bad_seqid\tFAIL\traw:gff_seqid_in_fasta" }
+            assert st.any { it.startsWith("dupA\tFAIL") } && st.any { it.startsWith("dupB\tFAIL") }
+            assert st.any { it == "dupA\tFAIL\tduplicates:md5" }
+            assert st.any { it.startsWith("good\tPASS") || it.startsWith("good\tWARN") }
+            // the good sample: 3 genes -> 3 longest-isoform proteins and CDS, no stop characters left
+            def prot = path("$outputDir/good/sequences/good.protein.annotation.faa").readLines()
+            assert prot.findAll { it.startsWith('>') } == ['>good_g1.t1', '>good_g2.t1', '>good_g3.t1']
+            assert !prot.findAll { !it.startsWith('>') }.join('').contains('*')
+            assert path("$outputDir/good/sequences/good.cds.fna").readLines().count { it.startsWith('>') } == 3
+            assert path("$outputDir/good/qc/good.post_check.json").json.status == 'PASS'
+            assert path("$outputDir/good/qc/good.agat_stats.txt").exists()
+            assert path("$outputDir/good/qc/good.gfastats.txt").exists()
+        }
+    }
+
+    test("allow_duplicate lets duplicated samples through") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_dup.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = new File("${fix}/samplesheet_dup.csv").text.replace('@FIX@', fix)
+                input = sheet.absolutePath
+                allow_duplicate = true
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/dupA/sequences/dupA.protein.annotation.faa").exists()
+            assert path("$outputDir/dupB/sequences/dupB.protein.annotation.faa").exists()
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st.contains("dupA\tWARN\t-") && st.contains("dupB\tWARN\t-")
+            assert path("$outputDir/pipeline_info/duplicates.json").json.dupA.duplicates_with.contains('dupB:fasta')
+            // software versions are collected for the run
+            def versions = path("$outputDir/pipeline_info/plantannotator_software_mqc_versions.yml").text
+            assert versions.contains('agat') && versions.contains('gfastats')
+        }
+    }
+
+    test("duplicates without allow_duplicate: every sample fails, status still published") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_dup.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = new File("${fix}/samplesheet_dup.csv").text.replace('@FIX@', fix)
+                input = sheet.absolutePath
+            }
+        }
+        then {
+            assert workflow.failed
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st == ["id\tstatus\tfailed_checks", "dupA\tFAIL\tduplicates:md5", "dupB\tFAIL\tduplicates:md5"]
+            assert !path("$outputDir/dupA/sequences").exists()
+            assert !path("$outputDir/dupB/sequences").exists()
+        }
+    }
+
+    test("cds_only GFF is repaired and annotated") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_cds_only.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = new File("${fix}/samplesheet_cds_only.csv").text.replace('@FIX@', fix)
+                input = sheet.absolutePath
+            }
+        }
+        then {
+            assert workflow.success
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st.contains("cds_only\tWARN\t-")
+            // AGAT must rebuild one gene per CDS ID: the three proteins equal the true translations
+            def seqs = { f ->
+                def out = []; def cur = null
+                new File(f.toString()).eachLine { l -> if (l.startsWith('>')) { if (cur != null) out << cur; cur = '' } else cur += l.trim() }
+                if (cur != null) out << cur
+                out.sort()
+            }
+            def got = seqs("$outputDir/cds_only/sequences/cds_only.protein.annotation.faa")
+            def expected = seqs("${projectDir}/tests/fixtures/pipeline/cds_only.expected.clean.faa")
+            assert got.size() == 3
+            assert got == expected
+            assert got.every { !it.contains('X') }
+            assert path("$outputDir/cds_only/sequences/cds_only.cds.fna").readLines().count { it.startsWith('>') } == 3
+        }
+    }
+
+    test("author protein used when provided") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_author.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = new File("${fix}/samplesheet_author.csv").text.replace('@FIX@', fix)
+                input = sheet.absolutePath
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/author/sequences/author.protein.annotation.faa").text ==
+                path("${projectDir}/tests/fixtures/pipeline/author.expected.clean.faa").text
+            // the longest-isoform file is still the GFF-derived one (transcript ids, not author ids)
+            assert path("$outputDir/author/sequences/author.protein.longest.faa").readLines().findAll { it.startsWith('>') } ==
+                ['>au_g1.t1', '>au_g2.t1', '>au_g3.t1']
+            def post = path("$outputDir/author/qc/author.post_check.json").json
+            assert post.status == 'PASS'
+            assert post.checks.find { it.name == 'author_protein_map_rate' }.value == 1.0
+            assert post.checks.find { it.name == 'author_protein_seq_identical' }.value == 1.0
+            assert path("$outputDir/pipeline_info/sample_status.tsv").readLines().contains("author\tPASS\t-")
+        }
+    }
+}

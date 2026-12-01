@@ -1,0 +1,38 @@
+nextflow_workflow {
+
+    name "Test Subworkflow PREPARE_SEQUENCES"
+    script "../main.nf"
+    workflow "PREPARE_SEQUENCES"
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "prepare_sequences"
+
+    test("post-check FAIL sample is absent from every sequence output") {
+        when {
+            workflow {
+                """
+                def fix = '${projectDir}/tests/fixtures/pipeline'
+                input[0] = channel.of(
+                    [ [ id:'good' ],     file(fix + '/good.fa'),   file(fix + '/good.gff3'),   [] ],
+                    [ [ id:'author' ],   file(fix + '/author.fa'), file(fix + '/author.gff3'), file(fix + '/author.protein.faa') ],
+                    [ [ id:'unmapped' ], file(fix + '/author.fa'), file(fix + '/author.gff3'), file(fix + '/author_unmapped.protein.faa') ]
+                )
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            def st = workflow.out.status.collectEntries { [(it[0].id): path(it[1]).json.status] }
+            assert st == [good: 'PASS', author: 'PASS', unmapped: 'FAIL']
+            for (ch in [workflow.out.proteins_for_annotation, workflow.out.cds, workflow.out.proteins_longest]) {
+                assert ch.collect { it[0].id }.sort() == ['author', 'good']
+            }
+            def src = workflow.out.proteins_for_annotation.collectEntries { [(it[0].id): it[0].protein_source] }
+            assert src == [good: 'gff_longest_isoform', author: 'author']
+            def ann = workflow.out.proteins_for_annotation.collectEntries { [(it[0].id): it[1].toString()] }
+            assert ann.good.endsWith('good.protein.annotation.faa')
+            assert new File(ann.author).text == new File("${projectDir}/tests/fixtures/pipeline/author.expected.clean.faa").text
+            assert new File(ann.good).readLines().findAll { it.startsWith('>') } == ['>good_g1.t1', '>good_g2.t1', '>good_g3.t1']
+        }
+    }
+}

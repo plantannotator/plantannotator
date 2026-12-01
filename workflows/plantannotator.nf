@@ -4,6 +4,10 @@
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 */
 include { MULTIQC                } from '../modules/nf-core/multiqc/main'
+include { INPUT_QC               } from '../subworkflows/local/input_qc'
+include { PREPARE_SEQUENCES      } from '../subworkflows/local/prepare_sequences'
+include { FINAL_STATUS           } from '../modules/local/final_status/main'
+include { FINAL_STATUS_EXIT      } from '../modules/local/final_status_exit/main'
 include { paramsSummaryMap       } from 'plugin/nf-schema'
 include { paramsSummaryMultiqc   } from '../subworkflows/nf-core/utils_nfcore_pipeline'
 include { softwareVersionsToYAML } from '../subworkflows/nf-core/utils_nfcore_pipeline'
@@ -28,6 +32,39 @@ workflow PLANTANNOTATOR {
 
     def ch_versions = channel.empty()
     def ch_multiqc_files = channel.empty()
+
+    //
+    // SUBWORKFLOW: structural input gate. Samples that FAIL stop here; the others continue.
+    //
+    INPUT_QC(ch_samplesheet)
+    ch_versions = ch_versions.mix(INPUT_QC.out.versions)
+
+    //
+    // SUBWORKFLOW: longest-isoform CDS / proteins, post-extraction check, gated sequence publish
+    //
+    PREPARE_SEQUENCES(INPUT_QC.out.pass)
+    ch_versions = ch_versions.mix(PREPARE_SEQUENCES.out.versions)
+
+    //
+    // MODULE: per-sample status table. toList() (not collect()) so it still fires when a channel
+    // is empty, e.g. when every sample fails the gate. `done` holds every per-sample output so
+    // this runs after all of them; later plans mix their outputs (and metrics JSONs) in here.
+    //
+    def ch_status_jsons = INPUT_QC.out.status.map { _meta, json -> json }
+        .mix(INPUT_QC.out.duplicates)
+        .mix(PREPARE_SEQUENCES.out.status.map { _meta, json -> json })
+        .toList()
+    def ch_sample_ids = ch_samplesheet.map { meta, _fasta, _gff, _protein -> meta.id }.toList()
+    def ch_done = INPUT_QC.out.agat_stats
+        .mix(INPUT_QC.out.gfastats)
+        .mix(PREPARE_SEQUENCES.out.proteins_for_annotation)
+        .mix(PREPARE_SEQUENCES.out.cds)
+        .mix(PREPARE_SEQUENCES.out.proteins_longest)
+        .mix(PREPARE_SEQUENCES.out.clean_reports)
+        .map { meta, _file -> meta.id }
+        .toList()
+    FINAL_STATUS(ch_status_jsons, ch_sample_ids, ch_done)
+    ch_versions = ch_versions.mix(FINAL_STATUS.out.versions)
 
     //
     // Collate and save software versions
@@ -84,6 +121,16 @@ workflow PLANTANNOTATOR {
             ]
         }
     )
+
+    //
+    // MODULE: fail the run (exit 1) if any sample is FAIL. It waits for the status table and
+    // MultiQC (which itself waits for every versions file), so everything is published first.
+    //
+    FINAL_STATUS_EXIT(
+        FINAL_STATUS.out.tsv,
+        MULTIQC.out.report.map { _meta, report -> report.name }.toList()
+    )
+
     emit:multiqc_report = MULTIQC.out.report.map { _meta, report -> [report] }.toList() // channel: /path/to/multiqc_report.html
     versions       = ch_versions                 // channel: [ path(versions.yml) ]
 }

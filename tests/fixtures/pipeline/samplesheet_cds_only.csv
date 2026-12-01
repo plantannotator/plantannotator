@@ -1,0 +1,2 @@
+id,fasta,gff,protein
+cds_only,@FIX@/cds_only.fa,@FIX@/cds_only.gff3,

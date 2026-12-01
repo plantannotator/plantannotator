@@ -20,7 +20,7 @@
                     "mimetype": "text/csv",
                     "pattern": "^\\S+\\.csv$",
                     "description": "Path to comma-separated file containing information about the samples in the experiment.",
-                    "help_text": "You will need to create a design file with information about the samples in your experiment before running the pipeline. Use this parameter to specify its location. It has to be a comma-separated file with 3 columns, and a header row.",
+                    "help_text": "Create a comma-separated samplesheet with a header row and 4 columns: `id` (sample id, used as the output directory name), `fasta` (genome FASTA, may be gzipped), `gff` (GFF3 gene models, may be gzipped) and `protein` (optional author protein FASTA; leave empty to use the longest-isoform proteins extracted from the GFF3). See the usage documentation for an example.",
                     "fa_icon": "fas fa-file-csv"
                 },
                 "outdir": {
@@ -40,6 +40,86 @@
                     "type": "string",
                     "description": "MultiQC report title. Printed as page header, used for filename if not otherwise specified.",
                     "fa_icon": "fas fa-file-signature"
+                }
+            }
+        },
+        "input_qc_options": {
+            "title": "Input QC gate options",
+            "type": "object",
+            "fa_icon": "fas fa-check-double",
+            "description": "Structural checks that stop a sample, and thresholds for biological metrics that only WARN by default.",
+            "properties": {
+                "allow_duplicate": {
+                    "type": "boolean",
+                    "description": "Let samples whose FASTA, GFF or protein content (md5 of decompressed data) is identical to another sample in the samplesheet continue, with a WARN instead of a FAIL.",
+                    "fa_icon": "fas fa-clone"
+                },
+                "qc_strict": {
+                    "type": "boolean",
+                    "description": "Treat biological-metric warnings (BUSCO, protein mapping, telomeres) as FAIL for that sample.",
+                    "help_text": "By default only structural errors (missing seqids, out-of-range coordinates, duplicate FASTA ids, no gene features, duplicate inputs) stop a sample; biological metrics only WARN.",
+                    "fa_icon": "fas fa-gavel"
+                },
+                "qc_min_protein_map": {
+                    "type": "number",
+                    "default": 0.9,
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Minimum fraction of author proteins whose ids map to GFF3 transcript or gene ids; below this the post-extraction check FAILs the sample.",
+                    "fa_icon": "fas fa-percentage"
+                },
+                "qc_min_busco_protein": {
+                    "type": "number",
+                    "default": 80,
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Minimum BUSCO completeness (%) of the annotation proteins before a WARN is raised.",
+                    "fa_icon": "fas fa-percentage"
+                },
+                "qc_max_busco_gap": {
+                    "type": "number",
+                    "default": 15,
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Maximum gap (percentage points) between genome and protein BUSCO completeness before a WARN is raised.",
+                    "fa_icon": "fas fa-arrows-alt-h"
+                },
+                "busco_lineage": {
+                    "type": "string",
+                    "default": "liliopsida_odb12",
+                    "description": "BUSCO lineage dataset used for genome and protein completeness.",
+                    "help_text": "Any BUSCO 6 (odb12) lineage name, e.g. `liliopsida_odb12`, `embryophyta_odb12`.",
+                    "fa_icon": "fas fa-sitemap"
+                },
+                "genome_completeness_tool": {
+                    "type": "string",
+                    "default": "compleasm",
+                    "enum": ["compleasm", "busco"],
+                    "description": "Tool for genome-mode completeness.",
+                    "fa_icon": "fas fa-tools"
+                },
+                "telomere_repeat": {
+                    "type": "string",
+                    "default": "TTTAGGG",
+                    "pattern": "^[ACGTacgt]+$",
+                    "description": "Telomere repeat unit searched by tidk (plant default TTTAGGG).",
+                    "fa_icon": "fas fa-redo"
+                },
+                "run_fcs_adaptor": {
+                    "type": "boolean",
+                    "description": "Run NCBI FCS-adaptor on each genome.",
+                    "fa_icon": "fas fa-cut"
+                },
+                "run_fcsgx": {
+                    "type": "boolean",
+                    "description": "Run NCBI FCS-GX foreign-contamination screening (needs `--fcsgx_db`).",
+                    "fa_icon": "fas fa-bug"
+                },
+                "fcsgx_db": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "description": "Path to a local FCS-GX database directory (about 470 GB).",
+                    "fa_icon": "fas fa-database"
                 }
             }
         },
@@ -197,6 +277,9 @@
     "allOf": [
         {
             "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/input_qc_options"
         },
         {
             "$ref": "#/$defs/institutional_config_options"

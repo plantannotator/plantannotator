@@ -1,0 +1,61 @@
+nextflow_workflow {
+
+    name "Test Subworkflow INPUT_QC"
+    script "../main.nf"
+    workflow "INPUT_QC"
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "input_qc"
+
+    test("gz and plain inputs both pass; FASTA in pass is plain, GFF normalized") {
+        when {
+            workflow {
+                """
+                def fix = '${projectDir}/tests/fixtures/pipeline'
+                input[0] = channel.of(
+                    [ [ id:'good' ], file(fix + '/good.fa'),   file(fix + '/good.gff3'),   [] ],
+                    [ [ id:'gz'   ], file(fix + '/gz.fa.gz'),  file(fix + '/gz.gff3.gz'),  [] ]
+                )
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            def pass = workflow.out.pass.sort { it[0].id }
+            assert pass.collect { it[0].id } == ['good', 'gz']
+            assert pass.every { it.size() == 4 && it[3] == [] }
+            // FASTA handed downstream is uncompressed (AGAT cannot index gz FASTA)
+            assert pass.every { new File(it[1].toString()).text.startsWith('>chr1') }
+            assert pass.every { it[2].toString().endsWith('.agat.gff') }
+            assert pass.every { new File(it[2].toString()).readLines().count { l -> l.split('\t').size() > 2 && l.split('\t')[2] == 'gene' } == 3 }
+            def st = workflow.out.status.sort { it[0].id }
+            assert st.collect { it[0].id } == ['good', 'gz']
+            assert st.every { path(it[1]).json.status == 'PASS' }
+            assert path(workflow.out.duplicates[0]).json.keySet() == ['good', 'gz'] as Set
+        }
+    }
+
+    test("structural FAIL and duplicates are kept out of pass but reported in status") {
+        when {
+            workflow {
+                """
+                def fix = '${projectDir}/tests/fixtures/pipeline'
+                input[0] = channel.of(
+                    [ [ id:'good' ],      file(fix + '/good.fa'),      file(fix + '/good.gff3'),      [] ],
+                    [ [ id:'bad_seqid' ], file(fix + '/bad_seqid.fa'), file(fix + '/bad_seqid.gff3'), [] ],
+                    [ [ id:'dupA' ],      file(fix + '/dupA.fa'),      file(fix + '/dupA.gff3'),      [] ],
+                    [ [ id:'dupB' ],      file(fix + '/dupB.fa'),      file(fix + '/dupB.gff3'),      [] ]
+                )
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.out.pass.collect { it[0].id } == ['good']
+            def st = workflow.out.status.collectEntries { [(it[0].id): path(it[1]).json.status] }
+            assert st == [good: 'PASS', bad_seqid: 'FAIL', dupA: 'PASS', dupB: 'PASS']
+            def d = path(workflow.out.duplicates[0]).json
+            assert d.dupA.status == 'FAIL' && d.dupB.status == 'FAIL' && d.good.status == 'PASS'
+        }
+    }
+}

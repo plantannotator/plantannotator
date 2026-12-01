@@ -1,0 +1,5 @@
+id,fasta,gff,protein
+good,@FIX@/good.fa,@FIX@/good.gff3,
+bad_seqid,@FIX@/bad_seqid.fa,@FIX@/bad_seqid.gff3,
+dupA,@FIX@/dupA.fa,@FIX@/dupA.gff3,
+dupB,@FIX@/dupB.fa,@FIX@/dupB.gff3,

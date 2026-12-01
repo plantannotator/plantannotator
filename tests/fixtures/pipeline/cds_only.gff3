@@ -1,0 +1,5 @@
+##gff-version 3
+chr1	fix	CDS	301	450	.	+	0	ID=cds_co_g1
+chr1	fix	CDS	601	900	.	+	0	ID=cds_co_g1
+chr1	fix	CDS	1501	2100	.	-	0	ID=cds_co_g2
+chr2	fix	CDS	201	650	.	+	0	ID=cds_co_g3
