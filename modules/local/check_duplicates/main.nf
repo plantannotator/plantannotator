@@ -36,8 +36,11 @@ process CHECK_DUPLICATES {
     """
 
     stub:
+    // Same shape as the real report (one entry per id); the stub md5s are all equal, so no real check.
     """
-    echo '{"status": "PASS", "duplicates": []}' > duplicates.json
+    python3 -c 'import glob, json
+    ids = sorted({l.split("\\t")[0] for f in glob.glob("md5_*/*") for l in open(f) if l.strip()})
+    json.dump({i: {"status": "PASS", "duplicates_with": []} for i in ids}, open("duplicates.json", "w"), indent=2, sort_keys=True)'
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

@@ -40,8 +40,19 @@ process FINAL_STATUS {
     """
 
     stub:
+    // The real summary is cheap and reads only the (stub) status JSONs: run it so -stub checks the wiring.
+    def args = task.ext.args ?: ''
     """
-    printf 'id\\tstatus\\tfailed_checks\\twarned_checks\\n' > sample_status.tsv
+    printf '%s\\n' ${ids.join(' ')} > ids.txt
+    printf '%s\\n' ${done.join(' ')} > done.txt
+
+    final_status.py summarize \\
+        --ids-file ids.txt \\
+        --out sample_status.tsv \\
+        --done-file done.txt \\
+        --exit-zero \\
+        ${args} \\
+        status/*
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

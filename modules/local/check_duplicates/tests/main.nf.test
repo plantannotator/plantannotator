@@ -66,14 +66,17 @@ nextflow_process {
         when {
             process {
                 """
-                input[0] = [ file("${projectDir}/tests/fixtures/dup/a.md5.tsv") ]
+                input[0] = [ file("${projectDir}/tests/fixtures/dup/a.md5.tsv"), file("${projectDir}/tests/fixtures/dup/b_unique.md5.tsv") ]
                 input[1] = false
                 """
             }
         }
         then {
             assert process.success
-            assert path(process.out.json[0]).exists()
+            // same shape as the real report: one PASS entry per id (INPUT_QC reads json[meta.id])
+            def j = path(process.out.json[0]).json
+            assert j.keySet().sort() == ['a', 'b']
+            assert j.values().every { it.status == 'PASS' && it.duplicates_with == [] }
         }
     }
 }

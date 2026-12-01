@@ -47,8 +47,15 @@ nextflow_pipeline {
             }
         }
         then {
-            assert workflow.trace.tasks().size() > 0
-            assert path("$outputDir/pipeline_info/sample_status.tsv").exists()
+            // a whole-pipeline -stub run: both samples pass the (stub) gate and get a status row
+            assert workflow.success
+            assert path("$outputDir/Vpla_H1.v2-hap1/sequences").exists()
+            assert path("$outputDir/2b/sequences").exists()
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st[0] == "id\tstatus\tfailed_checks\twarned_checks"
+            // the nf-core BUSCO/compleasm stubs write no summaries, so SUMMARIZE_QC_METRICS has no
+            // input under -stub and the (never silent) missing:metrics WARN is expected here
+            assert st[1..-1] == ["2b\tWARN\t-\tmissing:metrics", "Vpla_H1.v2-hap1\tWARN\t-\tmissing:metrics"]
         }
     }
 }
