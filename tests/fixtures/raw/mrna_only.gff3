@@ -1,0 +1,4 @@
+##gff-version 3
+chr1	test	mRNA	1	30	.	+	.	ID=m1
+chr2	test	mRNA	5	40	.	+	.	ID=m2
+chr2	test	CDS	5	40	.	+	.	ID=c2;Parent=m2

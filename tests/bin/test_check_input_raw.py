@@ -1,0 +1,57 @@
+import json, subprocess, sys, pathlib
+F = pathlib.Path(__file__).parents[1] / "fixtures" / "raw"
+def run(fa, gff, tmp_path):
+    out = tmp_path / "o.json"
+    subprocess.run([sys.executable, "bin/check_input.py", "raw", "--id", "t",
+                    "--fasta", str(F/fa), "--gff", str(F/gff), "--out", str(out)], check=True)
+    return json.loads(out.read_text())
+def check(r, name): return next(c for c in r["checks"] if c["name"] == name)
+
+def test_good_passes(tmp_path):
+    r = run("good.fa", "good.gff3", tmp_path)
+    assert r["status"] == "PASS" and r["gff_model"] == "gene_mrna"
+def test_gzip_same_as_plain(tmp_path):
+    assert run("good.fa.gz", "good.gff3.gz", tmp_path)["status"] == "PASS"
+def test_header_description_ignored(tmp_path):
+    assert check(run("good_desc.fa", "good.gff3", tmp_path), "gff_seqid_in_fasta")["status"] == "PASS"
+def test_crlf_parsed(tmp_path):
+    assert run("good_crlf.fa", "good_crlf.gff3", tmp_path)["status"] == "PASS"
+def test_embedded_fasta_section_not_features(tmp_path):
+    r = run("good.fa", "embedded_fasta.gff3", tmp_path)
+    assert r["status"] == "PASS" and r["feature_inventory"]["gene"] == 2
+def test_mrna_only_passes(tmp_path):
+    r = run("good.fa", "mrna_only.gff3", tmp_path)
+    assert r["status"] == "PASS" and r["gff_model"] == "mrna_only"
+def test_cds_only_warns(tmp_path):
+    r = run("good.fa", "cds_only.gff3", tmp_path)
+    assert r["status"] == "WARN" and r["gff_model"] == "cds_only"
+def test_bad_seqid_fails(tmp_path):
+    r = run("good.fa", "bad_seqid.gff3", tmp_path)
+    assert r["status"] == "FAIL" and check(r, "gff_seqid_in_fasta")["value"] >= 1
+def test_coord_out_of_bounds_fails(tmp_path):
+    assert check(run("good.fa", "bad_coord.gff3", tmp_path), "gff_coords_in_bounds")["status"] == "FAIL"
+def test_duplicate_fasta_ids_fail(tmp_path):
+    assert check(run("dup_ids.fa", "good.gff3", tmp_path), "fasta_duplicate_ids")["status"] == "FAIL"
+def test_no_features_fails(tmp_path):
+    r = run("good.fa", "no_features.gff3", tmp_path)
+    assert r["status"] == "FAIL" and r["gff_model"] == "none"
+
+# --- extra tests ---
+def test_gzip_detected_by_magic_bytes_not_extension(tmp_path):
+    assert run("good_gz_noext.fa", "good.gff3", tmp_path)["status"] == "PASS"
+def test_transcript_counts_as_mrna_level(tmp_path):
+    r = run("good.fa", "transcript_model.gff3", tmp_path)
+    assert r["status"] == "PASS" and r["gff_model"] == "gene_mrna"
+    assert r["feature_inventory"]["transcript"] == 1 and r["feature_inventory"]["mRNA"] == 0
+def test_short_line_skipped_and_reported(tmp_path):
+    r = run("good.fa", "short_line.gff3", tmp_path)
+    inv = check(r, "gff_feature_inventory")
+    assert r["status"] == "PASS" and inv["value"] == 6 and "1" in inv["message"]
+def test_inventory_keys_always_present(tmp_path):
+    inv = run("good.fa", "no_features.gff3", tmp_path)["feature_inventory"]
+    assert inv["gene"] == 0 and inv["mRNA"] == 0 and inv["CDS"] == 0
+def test_check_names_and_inventory_status(tmp_path):
+    r = run("good.fa", "cds_only.gff3", tmp_path)
+    assert [c["name"] for c in r["checks"]] == ["fasta_duplicate_ids", "gff_seqid_in_fasta",
+                                                 "gff_coords_in_bounds", "gff_feature_inventory"]
+    assert check(r, "gff_feature_inventory")["status"] == "WARN"
