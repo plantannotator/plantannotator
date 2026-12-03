@@ -51,13 +51,14 @@
             "properties": {
                 "allow_duplicate": {
                     "type": "boolean",
-                    "description": "Let samples whose FASTA, GFF or protein content (md5 of decompressed data) is identical to another sample in the samplesheet continue, with a WARN instead of a FAIL.",
+                    "description": "Let samples whose FASTA and GFF content (md5 of decompressed data) are both identical to another sample in the samplesheet continue, with a WARN instead of a FAIL.",
+                    "help_text": "Two samples with the same FASTA and the same GFF are the same input twice and FAIL by default. Samples that share only some files, for example one assembly with two annotation versions (same FASTA, different GFF), always continue with a WARN; they need no flag.",
                     "fa_icon": "fas fa-clone"
                 },
                 "qc_strict": {
                     "type": "boolean",
                     "description": "Turn the completeness and contamination warnings into FAIL for that sample: BUSCO protein completeness, the BUSCO genome-protein gap, FCS contamination, and missing metrics reports.",
-                    "help_text": "By default only structural errors (unreadable inputs, missing seqids, out-of-range coordinates, duplicate FASTA ids, no gene features, transcripts lost during normalisation, author proteins that do not map, duplicate inputs) stop a sample; the metrics checks `busco_protein_complete`, `busco_genome_protein_gap` and `contamination` only WARN, and so does a sample whose metrics report is missing. `--qc_strict` makes exactly these FAIL. It does not change the other warnings: a CDS-only GFF3, author proteins that differ from the GFF3-derived ones or map ambiguously, a small transcript loss during normalisation, duplicates allowed by `--allow_duplicate`, and the telomere count (report only).",
+                    "help_text": "By default only structural errors (unreadable inputs, missing seqids, out-of-range coordinates, duplicate FASTA ids, no gene features, transcripts lost during normalisation, author proteins that do not map, duplicate inputs, i.e. the same FASTA and GFF as another sample) stop a sample; the metrics checks `busco_protein_complete`, `busco_genome_protein_gap` and `contamination` only WARN, and so does a sample whose metrics report is missing. `--qc_strict` makes exactly these FAIL. It does not change the other warnings: a CDS-only GFF3, author proteins that differ from the GFF3-derived ones or map ambiguously, a small transcript loss during normalisation, samples sharing some but not all input files, duplicates allowed by `--allow_duplicate`, and the telomere count (report only).",
                     "fa_icon": "fas fa-gavel"
                 },
                 "qc_min_protein_map": {

@@ -23,11 +23,34 @@ def test_no_duplicates_all_pass(tmp_path):
     assert r == {i: {"status": "PASS", "duplicates_with": []} for i in "ABC"}
 
 
-def test_same_fasta_fails_both(tmp_path):
-    r = run(tmp_path, [("A", "fasta", "m1"), ("B", "fasta", "m1"), ("C", "fasta", "m2")])
-    assert r["A"] == {"status": "FAIL", "duplicates_with": ["B:fasta"]}
-    assert r["B"] == {"status": "FAIL", "duplicates_with": ["A:fasta"]}
+def test_same_fasta_and_gff_fails_both(tmp_path):
+    r = run(tmp_path, [("A", "fasta", "m1"), ("B", "fasta", "m1"), ("C", "fasta", "m2"),
+                       ("A", "gff", "g1"), ("B", "gff", "g1"), ("C", "gff", "g2")])
+    assert r["A"] == {"status": "FAIL", "duplicates_with": ["B:fasta", "B:gff"]}
+    assert r["B"] == {"status": "FAIL", "duplicates_with": ["A:fasta", "A:gff"]}
     assert r["C"]["status"] == "PASS"
+
+
+def test_same_fasta_different_gff_only_warns(tmp_path):
+    # one assembly with two annotation versions is a normal comparison, not a mix-up
+    r = run(tmp_path, [("v1", "fasta", "m1"), ("v2", "fasta", "m1"),
+                       ("v1", "gff", "g1"), ("v2", "gff", "g2")])
+    assert r["v1"] == {"status": "WARN", "duplicates_with": ["v2:fasta"]}
+    assert r["v2"] == {"status": "WARN", "duplicates_with": ["v1:fasta"]}
+
+
+def test_only_protein_shared_warns(tmp_path):
+    r = run(tmp_path, [("A", "fasta", "m1"), ("B", "fasta", "m2"), ("A", "gff", "g1"),
+                       ("B", "gff", "g2"), ("A", "protein", "p1"), ("B", "protein", "p1")])
+    assert r["A"] == {"status": "WARN", "duplicates_with": ["B:protein"]}
+
+
+def test_worst_partner_wins(tmp_path):
+    # A is a full duplicate of B (FAIL) and shares only the FASTA with C (WARN)
+    r = run(tmp_path, [("A", "fasta", "m1"), ("B", "fasta", "m1"), ("C", "fasta", "m1"),
+                       ("A", "gff", "g1"), ("B", "gff", "g1"), ("C", "gff", "g2")])
+    assert r["A"]["status"] == "FAIL" and r["B"]["status"] == "FAIL"
+    assert r["C"] == {"status": "WARN", "duplicates_with": ["A:fasta", "B:fasta"]}
 
 
 def test_same_md5_different_kind_not_duplicate(tmp_path):
@@ -37,9 +60,10 @@ def test_same_md5_different_kind_not_duplicate(tmp_path):
 
 
 def test_allow_duplicate_downgrades_to_warn(tmp_path):
-    r = run(tmp_path, [("A", "gff", "m1"), ("B", "gff", "m1")], extra=["--allow-duplicate"])
+    r = run(tmp_path, [("A", "fasta", "f1"), ("B", "fasta", "f1"), ("A", "gff", "m1"), ("B", "gff", "m1")],
+            extra=["--allow-duplicate"])
     assert r["A"]["status"] == "WARN" and r["B"]["status"] == "WARN"
-    assert r["A"]["duplicates_with"] == ["B:gff"]
+    assert r["A"]["duplicates_with"] == ["B:fasta", "B:gff"]
 
 
 def test_haplotypes_with_different_sequences_pass(tmp_path):
@@ -66,13 +90,13 @@ def test_same_sample_fasta_gff_equal_not_duplicate(tmp_path):
 def test_multiple_partners_across_kinds(tmp_path):
     r = run(tmp_path, [("A", "fasta", "f1"), ("B", "fasta", "f1"),
                        ("A", "gff", "g1"), ("C", "gff", "g1")])
-    assert r["A"] == {"status": "FAIL", "duplicates_with": ["B:fasta", "C:gff"]}
+    assert r["A"] == {"status": "WARN", "duplicates_with": ["B:fasta", "C:gff"]}
     assert r["B"]["duplicates_with"] == ["A:fasta"]
     assert r["C"]["duplicates_with"] == ["A:gff"]
 
 
 def test_header_and_blank_lines_tolerated(tmp_path):
-    raw = "id\tkind\tmd5\n\nA\tfasta\tm1\n\nB\tfasta\tm1\n\n"
+    raw = "id\tkind\tmd5\n\nA\tfasta\tm1\n\nB\tfasta\tm1\nA\tgff\tg1\nB\tgff\tg1\n\n"
     r = run(tmp_path, None, raw=raw)
     assert r["A"]["status"] == "FAIL"
 

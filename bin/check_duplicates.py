@@ -5,11 +5,17 @@ Input table (TSV, optional header `id<TAB>kind<TAB>md5`): one row per
 sample/kind, kind in {fasta, gff, protein}. md5 is computed on decompressed
 content upstream. Only samples with different ids are compared, and only
 within the same kind. An empty md5 or `-` means "no file" and is ignored.
+
+Two samples with the same FASTA *and* the same GFF are the same input twice:
+both are FAIL (WARN with --allow-duplicate). Any other shared file (for example
+one assembly with two annotation versions: same FASTA, different GFF) is only
+a WARN, so such samples can be compared in one run.
 `UNREADABLE` means the file could not be decompressed / read to the end: that
 sample is FAIL (also with --allow-duplicate) and the marker is never compared.
 
 Output JSON (sorted keys): {"<id>": {"status": "PASS|WARN|FAIL",
-"duplicates_with": ["<otherid>:<kind>", ...]}}, one entry per id seen, plus
+"duplicates_with": ["<otherid>:<kind>", ...]}}, where status is the worst
+over all partners, one entry per id seen, plus
 "unreadable": [<kind>, ...] for a sample with an UNREADABLE file.
 
 Exit 0 after writing the report; non-zero means a malformed table, which is a
@@ -59,20 +65,29 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--table", required=True, help="TSV with columns id, kind, md5")
     ap.add_argument("--allow-duplicate", action="store_true",
-                    help="report duplicates as WARN instead of FAIL")
+                    help="report samples with the same FASTA and GFF as WARN instead of FAIL")
     ap.add_argument("--out", required=True, help="output JSON path")
     args = ap.parse_args()
 
     groups, ids, unreadable = read_table(args.table)
-    partners = {i: set() for i in ids}
+    shared = defaultdict(set)   # (a, b) -> kinds whose md5 a and b share
     for kind, by_md5 in groups.items():
         for members in by_md5.values():
             for a in members:
-                partners[a].update(f"{b}:{kind}" for b in members if b != a)
+                for b in members:
+                    if a != b:
+                        shared[(a, b)].add(kind)
 
     dup_status = "WARN" if args.allow_duplicate else "FAIL"
-    report = {i: {"status": dup_status if partners[i] else "PASS",
-                  "duplicates_with": sorted(partners[i])} for i in ids}
+    report = {i: {"status": "PASS", "duplicates_with": []} for i in ids}
+    for (a, b), kinds in shared.items():
+        report[a]["duplicates_with"].extend(f"{b}:{k}" for k in kinds)
+        # same FASTA and same GFF = the same input twice; anything else is only a WARN
+        status = dup_status if {"fasta", "gff"} <= kinds else "WARN"
+        if status == "FAIL" or report[a]["status"] == "PASS":
+            report[a]["status"] = status
+    for r in report.values():
+        r["duplicates_with"].sort()
     for i, kinds in unreadable.items():
         report[i]["status"] = "FAIL"
         report[i]["unreadable"] = sorted(set(kinds), key=KINDS.index)
