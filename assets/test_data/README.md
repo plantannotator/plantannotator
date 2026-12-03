@@ -3,7 +3,8 @@
 Small, real plant data for `-profile test` and `tests/default.nf.test`. It covers
 *Arabidopsis thaliana* TAIR10 chromosome 4, bases 1 to 1,500,000, with its Araport11 gene models
 and their proteins. It is used as the `protein` column, so the author-protein path is exercised.
-BUSCO and compleasm use the committed lineage in `busco_lineages/` (below), so nothing is downloaded.
+BUSCO and compleasm use the committed synthetic lineage in `busco_lineages/` (below), so nothing is
+downloaded.
 The run is fully offline only under docker, where compleasm runs with `--network none`; under
 singularity or conda compleasm 0.2.9 still tries to reach busco-data.ezlab.org and, without network
 access, waits for a connection timeout (about 2 minutes per task) before it continues.
@@ -13,9 +14,9 @@ access, waits for a connection timeout (about 2 minutes per task) before it cont
 | `genome.fa.gz` | chromosome `4`, bases 1 to 1,500,000 (one sequence, header `>4`) |
 | `annotation.gff3.gz` | 487 top-level genes, each lying fully inside 1 to 1,500,000, with all their features (11,721 feature lines). These are 400 protein-coding `gene` and 87 `ncRNA_gene` (lncRNA, miRNA, ncRNA, snoRNA, snRNA, tRNA). |
 | `proteins.faa.gz` | 400 proteins, one per protein-coding gene: the longest isoform (ties: Ensembl canonical, then smallest ID). Ensembl headers are kept verbatim. |
-| `busco_lineages/` | the offline lineage `testchr4_odb12`, a 10-BUSCO subset of `liliopsida_odb12` |
+| `busco_lineages/` | the offline synthetic lineage `synthchr4_odb12` (10 BUSCOs, no BUSCO/OrthoDB data) |
 | `make_test_data.py` | builds the three data files from the Ensembl Plants downloads |
-| `make_test_lineage.py` | builds `busco_lineages/` from the BUSCO `liliopsida_odb12` dataset |
+| `make_test_lineage.py` | builds `busco_lineages/` and the metrics-test lineage from `proteins.faa.gz` and random sequence |
 
 Expected test results: every check PASSES, and `sample_status.tsv` reads `test_genome PASS - -`.
 These are the checks and their values:
@@ -81,49 +82,76 @@ The script makes these changes to the source data:
   (https://www.ensembl.org/info/about/legal/disclaimer.html) states: "Ensembl imposes no
   restrictions on access to, or use of, the data provided".
 
-## `busco_lineages/` (`testchr4_odb12`)
+## `busco_lineages/` (`synthchr4_odb12`)
+
+**`synthchr4_odb12` is a synthetic test fixture. It contains no BUSCO or OrthoDB data and is not a
+lineage for assessing genomes.** It only has the file layout of a BUSCO odb12 lineage, so that BUSCO
+and compleasm run for real, offline, on the test data. Every file is made by
+`make_test_lineage.py` from two sources: Araport11 proteins in `proteins.faa.gz` (attribution
+above), and pseudo-random protein sequences with fixed seeds.
 
 busco-data.ezlab.org is not needed at test time. `conf/test.config` sets
-`busco_lineage = 'testchr4_odb12'` and `busco_lineages_path = assets/test_data/busco_lineages`.
+`busco_lineage = 'synthchr4_odb12'` and `busco_lineages_path = assets/test_data/busco_lineages`.
 BUSCO then runs with `--offline`, and compleasm reads the same directory through its per-task shim.
 
-The directory uses the same layout as `tests/fixtures/metrics/busco_lineages/` (see the README
-there). It holds the BUSCO `lineages/testchr4_odb12/`, plus the compleasm symlink, `.done` markers
-and `file_versions.tsv`.
+**The 10 BUSCOs:**
 
-**Source:** BUSCO `liliopsida_odb12.2026-05-22.tar.gz`, from busco-data.ezlab.org/v5/data/lineages/
-(md5 `b863055c725d2d1d3a40cf53ea9e26f1`, per that server's `file_versions.tsv`). It was built with:
+| BUSCO id | seed sequence | expected |
+|---|---|---|
+| `101at0` … `108at0` | Araport11 `AT4G00026.1`, `AT4G00030.1`, `AT4G00070.1`, `AT4G00080.1`, `AT4G00100.1`, `AT4G00140.1`, `AT4G00163.1`, `AT4G00170.1` | Complete, single copy |
+| `109at0`, `110at0` | 250 aa random protein (Python `random.Random(109)` / `(110)`) | Missing |
+
+- IDs are `<int>at0`: BUSCO 6.1.0 needs the `<int>at` prefix, and taxid 0 does not exist, so no ID
+  can clash with an OrthoDB group.
+- The 8 proteins are the first 8, in file order, of the 150–300 aa proteins whose HMM hits no other
+  protein of `proteins.faa.gz` (hmmsearch, E ≤ 1e-3). The first 16 such proteins were checked, and
+  BUSCO protein mode and compleasm called every one Complete single-copy.
+- Each HMM is built by `hmmbuild` (HMMER 3.4) with `--amino --cpu 1 --seed 42 -n <int>`. The input
+  is an ungapped alignment of the seed sequence plus 9 copies, each with 15% random substitutions
+  (`random.Random(1000 + <int>)`). The `DATE` line is dropped so that rebuilds are byte-identical.
+- `scores_cutoff` is half the score of each HMM against its own seed sequence. The script checks
+  that no HMM reaches its cutoff on any protein of `proteins.faa.gz` or of
+  `tests/fixtures/pipeline/author.expected.clean.faa`, except a present BUSCO on its own protein.
+- There is no `lengths_cutoff`. Both tools then call a match Complete when it covers at least 80%
+  of the HMM, the odb12 rule.
+
+**Files, and why each is there.** This was established by reading the BUSCO 6.1.0 and compleasm
+0.2.9 sources in the pipeline containers. It was then confirmed by ablation on the metrics lineage
+(`tests/fixtures/metrics/busco_lineages/`): each file was deleted in turn, and BUSCO proteins, BUSCO
+genome (miniprot) and the patched compleasm were re-run with `--network none`.
+
+| file | read by | without it |
+|---|---|---|
+| `lineages/<name>/dataset.cfg` (`name`, `domain`, `creation_date`, `number_of_BUSCOs`, `number_of_species`) | BUSCO | BUSCO fails (no file, or any one of these 5 keys missing) |
+| `lineages/<name>/hmms/<id>.hmm` | both | both fail |
+| `lineages/<name>/scores_cutoff` | both | both fail |
+| `lineages/<name>/refseq_db.faa.gz` (one `<id>_0` record per BUSCO: its seed) | BUSCO genome (miniprot), compleasm | both fail; BUSCO proteins unaffected |
+| `lineages/<name>/ancestral_variants` (the seeds) | BUSCO tblastn steps only (not run here) | same results, but BUSCO warns that the dataset is an old version |
+| `<name>` → `lineages/<name>` (symlink) | compleasm | compleasm fails |
+| `<name>.done` | compleasm | compleasm tries to download the lineage and fails |
+| `eukaryota_odb12.done` | compleasm | compleasm tries to download its default lineage and fails |
+| `file_versions.tsv` (one row: name, date `2000-01-01`, md5 of the uncompressed `refseq_db`, `Eukaryota`, `lineages`) | compleasm | compleasm fails offline |
+| `placement_files.done`, `placement_files/` | compleasm | same results; compleasm creates both in its `-L` directory (the pipeline's shim, not the library) |
+
+`prfl/`, `info/`, `ancestral` and `links_to_ODB12.txt` are not needed in these modes, and they are
+not written. BUSCO checks that `prfl/` is non-empty only if it exists; it is used only by Augustus.
+
+Rebuild both lineages, plus `tests/fixtures/metrics/metrics_good.{fa,faa}`, from the repository root:
 
 ```bash
-python3 assets/test_data/make_test_lineage.py --lineage-src <dir>/liliopsida_odb12
+python3 assets/test_data/make_test_lineage.py
 ```
 
-Re-running gives byte-identical files. This command checks that:
+This needs Python 3 and HMMER 3.4. A local `hmmbuild` 3.4 is used if one is on `PATH`. Otherwise
+HMMER runs in the pipeline's BUSCO container (`community.wave.seqera.io/library/busco:6.1.0--c502c35c2ab05540`,
+HMMER 3.4) through docker. The committed files were built that way. Re-running gives byte-identical
+files. This command checks that:
 
 ```bash
 find assets/test_data/busco_lineages -type f | LC_ALL=C sort | xargs md5sum | md5sum
 ```
 
-It must print `f3d3f1a2de446d30e974d026eb2267c7`, when run from the repository root.
+It must print `a742f5b8059dcd5d03163a41e2b06aff`, when run from the repository root.
 
-**How the 10 BUSCOs were chosen:**
-
-1. The full `liliopsida_odb12` (2,821 BUSCOs) was run offline on this test data with the
-   pipeline's containers:
-   - BUSCO 6.1.0 protein mode on `proteins.faa`:
-     `busco -m proteins -l liliopsida_odb12 --offline`. Result: C 2.1% [S 58, D 2], F 0.2%.
-   - compleasm 0.2.9 on `genome.fa`: `compleasm run --lineage liliopsida --odb odb12 -L <lib>`.
-     Result: S 59, D 0, F 4.
-2. 55 BUSCOs were Complete (single copy) in both runs. 2,754 were Missing in both.
-3. From these, the script takes:
-   - **present:** the 8 with the smallest `hmms/<id>.hmm` + `prfl/<id>.prfl`. These are
-     `186298at4447`, `160957at4447`, `39648at4447`, `179215at4447`, `110322at4447`,
-     `143793at4447`, `200698at4447` and `157904at4447`.
-   - **absent:** the 2 smallest of the Missing set, `182422at4447` and `197999at4447`.
-
-The test therefore reports a non-zero completeness of 8/10 = 80% from both BUSCO protein and
-compleasm. 80% equals the default `--qc_min_busco_protein`, so `busco_protein_complete` PASSES.
-
-`testchr4_odb12` is a test fixture. It is not a lineage for assessing genomes. BUSCO lineage
-datasets are derived from OrthoDB (https://www.orthodb.org). Credit BUSCO and OrthoDB; the current
-citations are at https://busco.ezlab.org.
+The test therefore reports 8/10 = 80% from both BUSCO protein (C 80%, S 80%) and compleasm (S 80%).
+80% equals the default `--qc_min_busco_protein`, so `busco_protein_complete` PASSES.

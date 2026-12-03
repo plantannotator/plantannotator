@@ -14,7 +14,7 @@ SCRIPT = ROOT / "bin" / "summarize_qc_metrics.py"
 T = ROOT / "tests" / "fixtures" / "metrics" / "tool_outputs"
 
 
-def busco_json(tmp_path, complete, name="p.json", src="busco_proteins.testmini.short_summary.json"):
+def busco_json(tmp_path, complete, name="p.json", src="busco_proteins.synthmini.short_summary.json"):
     """Copy a real BUSCO 6.1.0 short_summary.json with `Complete percentage` set to `complete`."""
     d = json.loads((T / src).read_text())
     d["results"]["Complete percentage"] = complete
@@ -26,7 +26,7 @@ def busco_json(tmp_path, complete, name="p.json", src="busco_proteins.testmini.s
 
 def compleasm_summary(tmp_path, s, d, name="summary.txt"):
     """Copy the real compleasm 0.2.9 summary.txt with S and D percentages replaced."""
-    txt = (T / "compleasm.testmini.summary.txt").read_text()
+    txt = (T / "compleasm.synthmini.summary.txt").read_text()
     txt = re.sub(r"^S:[0-9.]+%", "S:%.2f%%" % s, txt, flags=re.M)
     txt = re.sub(r"^D:[0-9.]+%", "D:%.2f%%" % d, txt, flags=re.M)
     p = tmp_path / name
@@ -89,9 +89,9 @@ def test_good_metrics_pass(tmp_path):
 
 
 def test_compleasm_and_busco_formats_both_parse(tmp_path):
-    p = T / "busco_proteins.testmini.short_summary.json"
-    a = run(tmp_path, p, T / "compleasm.testmini.summary.txt", tool="compleasm")
-    b = run(tmp_path, p, T / "busco_genome.testmini.short_summary.json", tool="busco")
+    p = T / "busco_proteins.synthmini.short_summary.json"
+    a = run(tmp_path, p, T / "compleasm.synthmini.summary.txt", tool="compleasm")
+    b = run(tmp_path, p, T / "busco_genome.synthmini.short_summary.json", tool="busco")
     for r in (a, b):
         assert chk(r, "busco_protein_complete")["value"] == 100.0
         assert chk(r, "busco_genome_protein_gap")["value"] == 0.0
@@ -108,9 +108,9 @@ def test_compleasm_complete_is_single_plus_duplicated(tmp_path):
 
 
 def test_real_zero_outputs_parse(tmp_path):
-    # real liliopsida_odb12 runs on a genome/proteome with no BUSCO genes: 0%, not an error
-    r = run(tmp_path, T / "busco_proteins.liliopsida_zero.short_summary.json",
-            T / "compleasm.liliopsida_zero.summary.txt", tidk=T / "tidk.good.tsv")
+    # real synthmini_odb12 runs on a genome/proteome with none of its BUSCO genes: 0%, not an error
+    r = run(tmp_path, T / "busco_proteins.synthmini_zero.short_summary.json",
+            T / "compleasm.synthmini_zero.summary.txt", tidk=T / "tidk.good.tsv")
     assert chk(r, "busco_protein_complete")["value"] == 0.0
     assert chk(r, "busco_protein_complete")["status"] == "WARN"
     assert chk(r, "busco_genome_protein_gap")["value"] == 0.0
@@ -118,26 +118,26 @@ def test_real_zero_outputs_parse(tmp_path):
 
 
 def test_busco_json_without_complete_percentage_is_script_error(tmp_path):
-    d = json.loads((T / "busco_proteins.testmini.short_summary.json").read_text())
+    d = json.loads((T / "busco_proteins.synthmini.short_summary.json").read_text())
     del d["results"]["Complete percentage"]
     (tmp_path / "bad.json").write_text(json.dumps(d))
-    r = run(tmp_path, tmp_path / "bad.json", T / "compleasm.testmini.summary.txt", check=False)
+    r = run(tmp_path, tmp_path / "bad.json", T / "compleasm.synthmini.summary.txt", check=False)
     assert r.returncode != 0
     assert not (tmp_path / "t.metrics_check.json").exists()
 
 
 def test_compleasm_summary_without_d_line_is_script_error(tmp_path):
-    txt = "\n".join(l for l in (T / "compleasm.testmini.summary.txt").read_text().splitlines()
+    txt = "\n".join(l for l in (T / "compleasm.synthmini.summary.txt").read_text().splitlines()
                     if not l.startswith("D:"))
     (tmp_path / "s.txt").write_text(txt + "\n")
-    r = run(tmp_path, T / "busco_proteins.testmini.short_summary.json", tmp_path / "s.txt", check=False)
+    r = run(tmp_path, T / "busco_proteins.synthmini.short_summary.json", tmp_path / "s.txt", check=False)
     assert r.returncode != 0
 
 
 def test_wrong_tool_format_is_script_error(tmp_path):
     # a compleasm summary passed as --tool busco is not silently read as 0%
-    r = run(tmp_path, T / "busco_proteins.testmini.short_summary.json",
-            T / "compleasm.testmini.summary.txt", tool="busco", check=False)
+    r = run(tmp_path, T / "busco_proteins.synthmini.short_summary.json",
+            T / "compleasm.synthmini.summary.txt", tool="busco", check=False)
     assert r.returncode != 0
 
 

@@ -7,7 +7,7 @@ nextflow_workflow {
     tag "subworkflows_local"
     tag "qc_metrics"
 
-    // BUSCO / compleasm run for real against the offline 3-BUSCO lineage `testmini_odb12`
+    // BUSCO / compleasm run for real against the offline synthetic 3-BUSCO lineage `synthmini_odb12`
     // (tests/nextflow.config + tests/fixtures/metrics/README.md). metrics_good carries those 3
     // genes and telomere arrays on ctg1; good (pipeline fixture) has neither.
 
@@ -50,7 +50,7 @@ nextflow_workflow {
             assert chk(g, 'telomere_ends').value == 0 && chk(g, 'telomere_ends').status == 'PASS'
             // compleasm ran with the bare lineage and --odb from busco_lineage
             assert workflow.out.genome_summary.find { it[0].id == 'metrics_good' }[1].toString().endsWith('metrics_good.compleasm/summary.txt')
-            assert path(workflow.out.genome_summary.find { it[0].id == 'metrics_good' }[1]).text.contains('## lineage: testmini_odb12')
+            assert path(workflow.out.genome_summary.find { it[0].id == 'metrics_good' }[1]).text.contains('## lineage: synthmini_odb12')
             assert workflow.out.tidk_svg.collect { it[0].id }.sort() == ['good', 'metrics_good']
             assert !workflow.out.busco_protein.any { it[0].id == 'post_failed' }
         }
@@ -90,7 +90,7 @@ nextflow_workflow {
         then {
             assert workflow.success
             def s = path(workflow.out.genome_summary[0][1]).text
-            assert s.contains('## lineage: testmini_odb12') && s.contains('S:100.00%')
+            assert s.contains('## lineage: synthmini_odb12') && s.contains('S:100.00%')
             assert path(workflow.out.metrics_json[0][1]).json.status == 'PASS'
             // the supplied library is byte-for-byte unchanged (same entries, symlinks, md5s)
             def lib = new File("${outputDir}/lib")

@@ -72,7 +72,7 @@
             [
                 "multiqc",
                 "multiqc/multiqc_data",
-                "multiqc/multiqc_data/busco_plot_testchr4_odb12.txt",
+                "multiqc/multiqc_data/busco_plot_synthchr4_odb12.txt",
                 "multiqc/multiqc_data/llms-full.txt",
                 "multiqc/multiqc_data/multiqc.log",
                 "multiqc/multiqc_data/multiqc.parquet",
@@ -84,14 +84,14 @@
                 "multiqc/multiqc_data/multiqc_sources.txt",
                 "multiqc/multiqc_plots",
                 "multiqc/multiqc_plots/pdf",
-                "multiqc/multiqc_plots/pdf/busco_plot_testchr4_odb12-cnt.pdf",
-                "multiqc/multiqc_plots/pdf/busco_plot_testchr4_odb12-pct.pdf",
+                "multiqc/multiqc_plots/pdf/busco_plot_synthchr4_odb12-cnt.pdf",
+                "multiqc/multiqc_plots/pdf/busco_plot_synthchr4_odb12-pct.pdf",
                 "multiqc/multiqc_plots/png",
-                "multiqc/multiqc_plots/png/busco_plot_testchr4_odb12-cnt.png",
-                "multiqc/multiqc_plots/png/busco_plot_testchr4_odb12-pct.png",
+                "multiqc/multiqc_plots/png/busco_plot_synthchr4_odb12-cnt.png",
+                "multiqc/multiqc_plots/png/busco_plot_synthchr4_odb12-pct.png",
                 "multiqc/multiqc_plots/svg",
-                "multiqc/multiqc_plots/svg/busco_plot_testchr4_odb12-cnt.svg",
-                "multiqc/multiqc_plots/svg/busco_plot_testchr4_odb12-pct.svg",
+                "multiqc/multiqc_plots/svg/busco_plot_synthchr4_odb12-cnt.svg",
+                "multiqc/multiqc_plots/svg/busco_plot_synthchr4_odb12-pct.svg",
                 "multiqc/multiqc_report.html",
                 "pipeline_info",
                 "pipeline_info/plantannotator_software_mqc_versions.yml",
@@ -118,13 +118,13 @@
                 "test_genome/sequences/test_genome.protein.longest.faa"
             ],
             [
-                "busco_plot_testchr4_odb12.txt:md5,c9ac1533573d4257162ae28f92d23319",
-                "multiqc_busco.txt:md5,3cf774ecb1cf32b8105248714f1133d0",
+                "busco_plot_synthchr4_odb12.txt:md5,3610e2a6ba2844f10a86e1d13a955cb0",
+                "multiqc_busco.txt:md5,e50baac884d99e0056cfeb11133c932e",
                 "multiqc_citations.txt:md5,f7a1be5b698af01c2993c9f76f3647f9",
-                "multiqc_general_stats.txt:md5,f8399ae3e6ecd6aefbea960e9a6dcc40",
+                "multiqc_general_stats.txt:md5,ade2a07e690eaf2c8a8a54a6b476852b",
                 "sample_status.tsv:md5,81a4fb9612c387a2ee72d73fc9c3fe8f",
                 "test_genome.agat_stats.txt:md5,f5298bffed1112ba1823d27d17f10b53",
-                "test_genome.compleasm.summary.txt:md5,2d10e1c449bf2bc49b9aebe4630c395e",
+                "test_genome.compleasm.summary.txt:md5,bc4e165e436a973601e690474145b4f6",
                 "test_genome.gfastats.txt:md5,c3bcc699f456fa09e745ceaa096e5979",
                 "test_genome.md5.tsv:md5,7e9057927cc8cddd59b8d6d0b3bcf067",
                 "test_genome.metrics_check.json:md5,d9bba097042903cd2c5b13aa98baa49e",
@@ -139,7 +139,7 @@
                 "test_genome.protein.longest.faa:md5,9c6f0395735aa867458c21c69d9e958a"
             ]
         ],
-        "timestamp": "2026-12-02T06:36:49.883785932",
+        "timestamp": "2026-12-03T13:52:01.243116378",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "25.10.4"

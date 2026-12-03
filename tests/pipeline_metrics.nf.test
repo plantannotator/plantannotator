@@ -6,7 +6,7 @@ nextflow_pipeline {
     tag "pipeline_metrics"
 
     // One sample (`good`, synthetic: no BUSCO genes, no telomeres). BUSCO / compleasm use the
-    // offline testmini_odb12 lineage set in tests/nextflow.config.
+    // offline synthmini_odb12 lineage set in tests/nextflow.config.
 
     test("a crashed metrics tool gives WARN missing:metrics, never a silent PASS") {
         config "./fixtures/metrics/crash_busco_protein.config"
@@ -154,7 +154,7 @@ nextflow_pipeline {
                 sheet.parentFile.mkdirs()
                 sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
                 input = sheet.absolutePath
-                busco_lineage = 'liliopsida'
+                busco_lineage = 'synthmini'
             }
         }
         then {
