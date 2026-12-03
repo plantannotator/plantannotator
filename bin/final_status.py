@@ -76,9 +76,10 @@ def load_entries(paths):
                 # An unreadable input (md5 marker UNREADABLE) is FAIL, named per file kind
                 # (`unreadable_<kind>`); a duplicate is `md5`, in failed or warned by the status.
                 unreadable = ["unreadable_%s" % k for k in rec.get("unreadable", [])]
-                md5 = ["md5"] if status != "PASS" and (rec.get("duplicates_with") or not unreadable) else []
+                dup_sev = rec.get("duplicate_status", status)   # severity of the duplicate itself
+                md5 = ["md5"] if dup_sev != "PASS" and (rec.get("duplicates_with") or not unreadable) else []
                 entries.setdefault(sid, {})["duplicates"] = (
-                    status, unreadable + (md5 if status == "FAIL" else []), md5 if status == "WARN" else [])
+                    status, unreadable + (md5 if dup_sev == "FAIL" else []), md5 if dup_sev == "WARN" else [])
         else:
             die("%s: neither a stage JSON (string \"stage\", list \"checks\") nor a duplicates JSON "
                 "(id -> object)" % path)

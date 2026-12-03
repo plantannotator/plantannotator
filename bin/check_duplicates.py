@@ -16,7 +16,9 @@ sample is FAIL (also with --allow-duplicate) and the marker is never compared.
 Output JSON (sorted keys): {"<id>": {"status": "PASS|WARN|FAIL",
 "duplicates_with": ["<otherid>:<kind>", ...]}}, where status is the worst
 over all partners, one entry per id seen, plus
-"unreadable": [<kind>, ...] for a sample with an UNREADABLE file.
+"unreadable": [<kind>, ...] for a sample with an UNREADABLE file (status FAIL); if
+that sample also shares files with another one, "duplicate_status" keeps the
+duplicate's own severity (WARN or FAIL).
 
 Exit 0 after writing the report; non-zero means a malformed table, which is a
 pipeline error rather than a sample status. Standard library only.
@@ -89,6 +91,9 @@ def main():
     for r in report.values():
         r["duplicates_with"].sort()
     for i, kinds in unreadable.items():
+        if report[i]["duplicates_with"]:
+            # keep the duplicate's own severity: the FAIL below comes from the unreadable file
+            report[i]["duplicate_status"] = report[i]["status"]
         report[i]["status"] = "FAIL"
         report[i]["unreadable"] = sorted(set(kinds), key=KINDS.index)
     with open(args.out, "w") as fh:

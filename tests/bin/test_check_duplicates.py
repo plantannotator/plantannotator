@@ -122,3 +122,11 @@ def test_unreadable_marker_fails_sample_and_is_never_a_duplicate(tmp_path):
 def test_readable_samples_have_no_unreadable_key(tmp_path):
     j = run(tmp_path, [("a", "fasta", "x1"), ("b", "fasta", "x2")])
     assert j["a"] == {"status": "PASS", "duplicates_with": []}
+
+
+def test_unreadable_keeps_duplicate_severity_separately(tmp_path):
+    j = run(tmp_path, [("a", "fasta", "f1"), ("a", "gff", "UNREADABLE"),
+                       ("b", "fasta", "f1"), ("b", "gff", "g2")])
+    assert j["a"] == {"status": "FAIL", "duplicate_status": "WARN",
+                      "duplicates_with": ["b:fasta"], "unreadable": ["gff"]}
+    assert j["b"] == {"status": "WARN", "duplicates_with": ["a:fasta"]}

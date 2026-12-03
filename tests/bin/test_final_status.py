@@ -304,3 +304,17 @@ def test_unreadable_input_named_in_failed_checks(tmp_path):
     assert p.returncode == 0, p.stderr
     assert rows == [HEADER, "a\tFAIL\traw:input_readable,duplicates:unreadable_fasta,duplicates:unreadable_protein\t-",
                     "g\tPASS\t-\t-"]
+
+
+def test_unreadable_sample_with_partial_duplicate_warns_md5(tmp_path):
+    # a's GFF is unreadable (FAIL) and a shares only its FASTA with b (WARN): md5 is a warning
+    objs = [("a.raw.json", stage("a", "raw", "FAIL", [("input_readable", "FAIL")])),
+            ("b.raw.json", stage("b", "raw", "PASS")),
+            ("b.post.json", stage("b", "post", "PASS")),
+            ("duplicates.json", {"a": {"status": "FAIL", "duplicate_status": "WARN",
+                                       "duplicates_with": ["b:fasta"], "unreadable": ["gff"]},
+                                 "b": {"status": "WARN", "duplicates_with": ["a:fasta"]}})]
+    p, rows = summarize(tmp_path, ["a", "b"], objs, extra=("--exit-zero",))
+    assert p.returncode == 0, p.stderr
+    assert rows == [HEADER, "a\tFAIL\traw:input_readable,duplicates:unreadable_gff\tduplicates:md5",
+                    "b\tWARN\t-\tduplicates:md5"]
