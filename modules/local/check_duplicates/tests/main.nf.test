@@ -40,6 +40,24 @@ nextflow_process {
             def j = path(process.out.json[0]).json
             assert j.a.status == 'FAIL'
             assert j.b.status == 'FAIL'
+            assert j.a.duplicates_with == ['b:fasta', 'b:gff']
+        }
+    }
+
+    test("same FASTA, different GFF -> WARN without allow_duplicate") {
+        when {
+            process {
+                """
+                input[0] = [ file("${projectDir}/tests/fixtures/dup/a.md5.tsv"), file("${projectDir}/tests/fixtures/dup/b_samefasta.md5.tsv") ]
+                input[1] = false
+                """
+            }
+        }
+        then {
+            assert process.success
+            def j = path(process.out.json[0]).json
+            assert j.a.status == 'WARN'
+            assert j.b.status == 'WARN'
             assert j.a.duplicates_with == ['b:fasta']
         }
     }
