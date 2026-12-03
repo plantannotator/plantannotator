@@ -90,7 +90,7 @@
                     "default": "liliopsida_odb12",
                     "pattern": "^[A-Za-z0-9]+(_[A-Za-z0-9]+)*_odb[0-9]+$",
                     "description": "BUSCO lineage dataset used for genome and protein completeness.",
-                    "help_text": "A full BUSCO dataset name with its OrthoDB suffix, e.g. `liliopsida_odb12`, `embryophyta_odb12`. BUSCO gets the full name; compleasm gets the part before `_odbNN` plus `--odb odbNN`.",
+                    "help_text": "A full BUSCO dataset name with its OrthoDB suffix, e.g. `embryophyta_odb12`, `viridiplantae_odb12`. BUSCO gets the full name; compleasm gets the part before `_odbNN` plus `--odb odbNN`.",
                     "fa_icon": "fas fa-sitemap"
                 },
                 "busco_lineages_path": {

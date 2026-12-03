@@ -23,12 +23,12 @@ include { FCS_FCSADAPTOR               } from '../../../modules/nf-core/fcs/fcsa
 include { FCSGX_RUNGX                  } from '../../../modules/nf-core/fcsgx/rungx/main'
 include { SUMMARIZE_QC_METRICS         } from '../../../modules/local/summarize_qc_metrics/main'
 
-// `liliopsida_odb12` -> [ 'liliopsida', 'odb12' ]: BUSCO takes the full name, compleasm the bare
+// `embryophyta_odb12` -> [ 'embryophyta', 'odb12' ]: BUSCO takes the full name, compleasm the bare
 // name plus `--odb odb12`. The schema pattern enforces the suffix; this guards direct callers.
 def splitBuscoLineage(String lineage) {
     def i = lineage.lastIndexOf('_odb')
     if (i < 1 || !(lineage.substring(i + 4) ==~ /[0-9]+/)) {
-        error("busco_lineage '${lineage}' must end in _odbNN (e.g. liliopsida_odb12)")
+        error("busco_lineage '${lineage}' must end in _odbNN (e.g. embryophyta_odb12)")
     }
     return [ lineage.substring(0, i), lineage.substring(i + 1) ]
 }
