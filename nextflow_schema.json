@@ -167,7 +167,7 @@
                     "default": "15.1",
                     "pattern": "^[0-9]+\\.[0-9]+$",
                     "description": "Rfam release downloaded from ftp.ebi.ac.uk when `--rfam_cm`/`--rfam_clanin` are not given (a pinned number such as 15.1; `CURRENT` is not accepted).",
-                    "help_text": "Nextflow reads a number on the command line as a number, so `--rfam_version 14.10` arrives as 14.1 (a different release). Give a release with a trailing zero as a string in a `-params-file` (`rfam_version: \"14.10\"`). A number is accepted and a warning shows the release that will be used.",
+                    "help_text": "Nextflow reads a number on the command line as a number, so `--rfam_version 14.10` arrives as 14.1 (a different release). Give a release with a trailing zero as a string in a `-params-file` (`rfam_version: \"14.10\"`). A number that does not read back as typed (14.10 -> 14.1) stops the run.",
                     "fa_icon": "fas fa-code-branch"
                 },
                 "rfam_cm": {

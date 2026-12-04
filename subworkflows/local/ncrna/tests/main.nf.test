@@ -150,17 +150,24 @@ nextflow_workflow {
             }
             workflow {
                 """
-                input[0] = channel.of([ [ id:'multi' ], file('${projectDir}/tests/fixtures/ncrna/multi.fa') ])
+                input[0] = channel.of(
+                    [ [ id:'multi' ], file('${projectDir}/tests/fixtures/ncrna/multi.fa') ],
+                    [ [ id:'good' ],  file('${projectDir}/tests/fixtures/pipeline/good.fa') ]
+                )
                 """
             }
         }
         then {
             assert workflow.success
+            def names = workflow.trace.succeeded().collect { it.name }
             assertAll(
+                // one download for the run, reused by every bin of every sample
+                { assert names.count { it.contains('RFAM_DOWNLOAD') } == 1 },
+                { assert names.count { it.contains('CMSCAN_BIN') } == 2 },
+                { assert workflow.out.rfam_gff.collect { it[0].id }.sort() == ['good', 'multi'] },
                 { assert workflow.trace.succeeded().collect { it.name }.contains('NCRNA:RFAM_DOWNLOAD (Rfam 15.1)') },
                 { assert workflow.trace.succeeded().collect { it.name }.contains('NCRNA:RFAM_PREPARE (15.1)') },
-                { assert path(workflow.out.rfam_info[0]).readLines()[1].split('\t')[1] == 'download' },
-                { assert workflow.out.rfam_gff.collect { it[0].id } == ['multi'] }
+                { assert path(workflow.out.rfam_info[0]).readLines()[1].split('\t')[1] == 'download' }
             )
         }
     }

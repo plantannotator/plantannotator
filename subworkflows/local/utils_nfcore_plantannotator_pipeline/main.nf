@@ -191,11 +191,20 @@ def validateNcrnaParameters() {
     if (!params.rfam_cm != !params.rfam_clanin) {
         error("`--rfam_cm` and `--rfam_clanin` go together: give both (local Rfam files, no download) or neither (download Rfam ${params.rfam_version}).")
     }
-    // On the command line Nextflow turns `--rfam_version 15.1` into a number (and 14.10 into 14.1),
-    // so a number is accepted, with a warning naming the release that will be downloaded.
-    if (params.rfam_version instanceof Number && !params.rfam_cm) {
-        log.warn("`--rfam_version` was read as the number ${params.rfam_version}: Rfam ${params.rfam_version} will be downloaded. " +
-            "For a release with a trailing zero (e.g. 14.10) give the version as a string in a -params-file.")
+    // On the command line Nextflow turns `--rfam_version 15.1` into a number, and 14.10 into 14.1
+    // (another release). A number is accepted when it reads back as what was typed; a truncated one
+    // stops the run. A number from elsewhere (e.g. a config file) cannot be checked: warn.
+    if (params.rfam_version instanceof Number) {
+        def typed = (workflow.commandLine =~ /--rfam_version[= ]+['"]?([^\s'"]+)/)
+        if (typed.find()) {
+            if (typed.group(1) != params.rfam_version.toString()) {
+                error("`--rfam_version ${typed.group(1)}` was read by Nextflow as the number ${params.rfam_version}, another Rfam release. " +
+                    "Give the version as a string in a -params-file (rfam_version: \"${typed.group(1)}\").")
+            }
+        } else if (!params.rfam_cm) {
+            log.warn("`rfam_version` is the number ${params.rfam_version}: Rfam ${params.rfam_version} will be downloaded. " +
+                "For a release with a trailing zero (e.g. 14.10) give the version as a quoted string.")
+        }
     }
     if (!(params.rfam_version.toString() ==~ /^[0-9]+\.[0-9]+$/)) {
         error("`--rfam_version` must be a pinned Rfam release such as 15.1, got '${params.rfam_version}' (CURRENT is not accepted: results would change with each new release).")

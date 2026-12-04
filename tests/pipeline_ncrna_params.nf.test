@@ -80,7 +80,8 @@ nextflow_pipeline {
         }
         then {
             assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('rfam_version') }
+            // the schema's error line (the parameter summary above it also names rfam_version)
+            assert (workflow.stdout + workflow.stderr).any { it.contains('--rfam_version (CURRENT)') && it.contains('does not match') }
             assert workflow.trace.tasks().size() == 0
         }
     }
@@ -99,7 +100,69 @@ nextflow_pipeline {
         }
         then {
             assert workflow.failed
-            assert (workflow.stdout + workflow.stderr).any { it.contains('cmscan_bins') }
+            // the schema's error line (nf-schema prints the falsy 0 as `()`)
+            assert (workflow.stdout + workflow.stderr).any { it.contains('--cmscan_bins') && it.contains('0 is less than 1') }
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+
+    // With --validate_params false the schema is skipped; validateNcrnaParameters() still stops these.
+    test("validate_params false: rfam_version CURRENT stops at startup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                validate_params = false
+                rfam_version = 'CURRENT'
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains("`--rfam_version` must be a pinned Rfam release such as 15.1, got 'CURRENT'") }
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+
+    test("validate_params false: cmscan_bins 0 stops at startup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                validate_params = false
+                cmscan_bins = 0
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains("`--cmscan_bins` must be an integer >= 1, got '0'") }
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+
+    test("validate_params false: an unknown rfam_set stops at startup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                validate_params = false
+                rfam_set = 'mammal'
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains("`--rfam_set` must be mirna, plant, all or custom, got 'mammal'") }
             assert workflow.trace.tasks().size() == 0
         }
     }
