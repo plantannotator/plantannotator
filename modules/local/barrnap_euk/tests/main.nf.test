@@ -1,0 +1,43 @@
+nextflow_process {
+
+    name "Test Process BARRNAP_EUK"
+    script "../main.nf"
+    process "BARRNAP_EUK"
+
+    tag "modules"
+    tag "modules_local"
+    tag "barrnap_euk"
+
+    test("rrna.fa -> 1 hit on rrna_pos, none on telo_start, no dummy lines") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'rrna' ], file("${projectDir}/tests/fixtures/ncrna/rrna.fa") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def text = path(process.out.gff[0][1]).text
+            assert !text.contains('plantannotator_dummy_acgt')
+            def feats = text.readLines().findAll { !it.startsWith('#') && it.trim() }.collect { it.split('\t') }
+            assert feats.size() == 1
+            assert feats[0][0] == 'rrna_pos'
+            assert feats[0][3] == '2427' && feats[0][4] == '2574' && feats[0][6] == '+'
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = [ [ id:'rrna' ], file("${projectDir}/tests/fixtures/ncrna/rrna.fa") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}

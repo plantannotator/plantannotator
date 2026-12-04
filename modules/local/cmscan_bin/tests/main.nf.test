@@ -1,0 +1,86 @@
+nextflow_process {
+
+    name "Test Process CMSCAN_BIN"
+    script "../main.nf"
+    process "CMSCAN_BIN"
+
+    tag "modules"
+    tag "modules_local"
+    tag "cmscan_bin"
+    tag "rfam_select"
+    tag "rfam_prepare"
+    tag "split_fasta_bins"
+
+    test("multi.fa as a single bin, plant subset -> 4 hits, tbl ends with # [ok]") {
+        setup {
+            run("RFAM_SELECT") {
+                script "../../rfam_select/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                    input[1] = 'plant'
+                    input[2] = []
+                    """
+                }
+            }
+            run("RFAM_PREPARE") {
+                script "../../rfam_prepare/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                    input[1] = file("${projectDir}/assets/test_data/rfam/Rfam.test.clanin")
+                    input[2] = RFAM_SELECT.out.models
+                    input[3] = 'plant'
+                    input[4] = 'user'
+                    input[5] = 'test'
+                    """
+                }
+            }
+            run("SPLIT_FASTA_BINS") {
+                script "../../split_fasta_bins/main.nf"
+                process {
+                    """
+                    input[0] = [ [ id:'multi' ], file("${projectDir}/tests/fixtures/ncrna/multi.fa") ]
+                    input[1] = 1
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SPLIT_FASTA_BINS.out.bins.map { meta, fa, zmb -> [ meta, fa, zmb.text.trim() ] }
+                input[1] = RFAM_PREPARE.out.rfam_dir
+                input[2] = RFAM_PREPARE.out.clanin
+                """
+            }
+        }
+        then {
+            assert process.success
+            def f = path(process.out.tbl[0][1])
+            assert f.fileName.toString() == 'bin000.tbl'
+            def lines = f.readLines()
+            assert lines.last() == '# [ok]'
+            def hits = lines.findAll { !it.startsWith('#') }.collect { it.trim().split(/\s+/) }
+            // fmt 2: col 1 model, col 3 seq, 9/10 seq from/to, 11 strand
+            assert hits.collect { [it[1], it[3], it[11]] }.sort { it[0] } ==
+                [['MIR166', 'seg2', '-'], ['MIR5635', 'seg4', '+'], ['U2', 'seg3', '+'], ['snoR138', 'seg3', '+']].sort { it[0] }
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = [ [ id:'multi' ], file("${projectDir}/tests/fixtures/ncrna/multi.fa"), '1.5000' ]
+                input[1] = file("${projectDir}/assets/test_data/rfam")
+                input[2] = file("${projectDir}/assets/test_data/rfam/Rfam.test.clanin")
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}

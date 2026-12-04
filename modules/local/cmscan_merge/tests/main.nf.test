@@ -1,0 +1,135 @@
+nextflow_process {
+
+    name "Test Process CMSCAN_MERGE"
+    script "../main.nf"
+    process "CMSCAN_MERGE"
+
+    tag "modules"
+    tag "modules_local"
+    tag "cmscan_merge"
+    tag "cmscan_bin"
+    tag "rfam_select"
+    tag "rfam_prepare"
+    tag "split_fasta_bins"
+
+    test("real scan of multi.fa (single bin) -> rfam.gff3 4 hits, miRNA.gff3 2 hits at known coordinates") {
+        setup {
+            run("RFAM_SELECT") {
+                script "../../rfam_select/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                    input[1] = 'plant'
+                    input[2] = []
+                    """
+                }
+            }
+            run("RFAM_PREPARE") {
+                script "../../rfam_prepare/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                    input[1] = file("${projectDir}/assets/test_data/rfam/Rfam.test.clanin")
+                    input[2] = RFAM_SELECT.out.models
+                    input[3] = 'plant'
+                    input[4] = 'user'
+                    input[5] = 'test'
+                    """
+                }
+            }
+            run("SPLIT_FASTA_BINS") {
+                script "../../split_fasta_bins/main.nf"
+                process {
+                    """
+                    input[0] = [ [ id:'multi' ], file("${projectDir}/tests/fixtures/ncrna/multi.fa") ]
+                    input[1] = 1
+                    """
+                }
+            }
+            run("CMSCAN_BIN") {
+                script "../../cmscan_bin/main.nf"
+                process {
+                    """
+                    input[0] = SPLIT_FASTA_BINS.out.bins.map { meta, fa, zmb -> [ meta, fa, zmb.text.trim() ] }
+                    input[1] = RFAM_PREPARE.out.rfam_dir
+                    input[2] = RFAM_PREPARE.out.clanin
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = CMSCAN_BIN.out.tbl.groupTuple()
+                """
+            }
+        }
+        then {
+            assert process.success
+            def gff = path(process.out.gff[0][1]).readLines().findAll { !it.startsWith('#') }.collect { it.split('\t') }
+            assert gff.size() == 4
+            def key = { f -> "${f[0]}:${f[3]}-${f[4]}:${f[6]}:${f[8].find(/Name=[^;]+/)}".toString() }
+            assert gff.collect(key).sort() == [
+                'seg2:69851-69996:-:Name=MIR166',
+                'seg3:215273-215468:+:Name=U2',
+                'seg3:87898-88053:+:Name=snoR138',
+                'seg4:123940-124121:+:Name=MIR5635',
+            ].sort()
+            def mir = path(process.out.mirna_gff[0][1]).readLines().findAll { !it.startsWith('#') }.collect { it.split('\t') }
+            assert mir.collect(key).sort() == ['seg2:69851-69996:-:Name=MIR166', 'seg4:123940-124121:+:Name=MIR5635']
+            assert path(process.out.tbl[0][1]).linesGzip.last() == '# [ok]'
+        }
+    }
+
+    test("bins are merged in bin-number order, not channel order") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'ord' ], [
+                    file("${projectDir}/tests/fixtures/ncrna/merge_bins/ok/bin010.tbl"),
+                    file("${projectDir}/tests/fixtures/ncrna/merge_bins/ok/bin001.tbl"),
+                    file("${projectDir}/tests/fixtures/ncrna/merge_bins/ok/bin000.tbl") ] ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def lines = path(process.out.tbl[0][1]).linesGzip
+            def data = lines.findAll { !it.startsWith('#') }.collect { it.trim().split(/\s+/)[3] }
+            assert data == ['segA', 'segB', 'segC']
+            // comments of the first bin only: one header, one footer
+            assert lines.count { it.startsWith('#idx') } == 1
+            assert lines.count { it == '# [ok]' } == 1
+            assert lines.last() == '# [ok]'
+        }
+    }
+
+    test("incomplete bin tbl (no '# [ok]') -> fails") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'bad' ], [
+                    file("${projectDir}/tests/fixtures/ncrna/merge_bins/incomplete/bin000.tbl"),
+                    file("${projectDir}/tests/fixtures/ncrna/merge_bins/incomplete/bin001.tbl") ] ]
+                """
+            }
+        }
+        then {
+            assert process.failed
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = [ [ id:'stub' ], [ file("${projectDir}/tests/fixtures/ncrna/merge_bins/ok/bin000.tbl") ] ]
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}

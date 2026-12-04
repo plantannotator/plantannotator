@@ -1,0 +1,6 @@
+#idx target name          accession query name           accession clan name mdl mdl from   mdl to seq from   seq to strand trunc pass   gc  bias  score   E-value inc olp anyidx afrct1 afrct2 winidx wfrct1 wfrct2 mdl len  seq len description of target
+#--- -------------------- --------- -------------------- --------- --------- --- -------- -------- -------- -------- ------ ----- ---- ---- ----- ------ --------- --- --- ------ ------ ------ ------ ------ ------ ------- -------- ---------------------
+1    U2                   RF00004   segC                 -         CL00006    cm        1      192     9000     9195      +    no    1 0.47   0.0  171.5   7.5e-34  !   *       -      -      -      -  U2 spliceosomal RNA
+#
+# Program:         cmscan
+# [ok]

@@ -1,0 +1,58 @@
+nextflow_process {
+
+    name "Test Process SPLIT_FASTA_BINS"
+    script "../main.nf"
+    process "SPLIT_FASTA_BINS"
+
+    tag "modules"
+    tag "modules_local"
+    tag "split_fasta_bins"
+
+    test("multi.fa, 3 bins -> 3 files, zmb 1.5000") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'multi' ], file("${projectDir}/tests/fixtures/ncrna/multi.fa") ]
+                input[1] = 3
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert process.out.bins[0][1].size() == 3
+            assert process.out.bins[0][1].collect { it.toString().tokenize('/')[-1] }.sort() == ['bin000.fa', 'bin001.fa', 'bin002.fa']
+            assert path(process.out.bins[0][2]).text.trim() == '1.5000'
+        }
+    }
+
+    test("multi.fa, 16 bins -> 5 files (one per sequence)") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'multi' ], file("${projectDir}/tests/fixtures/ncrna/multi.fa") ]
+                input[1] = 16
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert process.out.bins[0][1].size() == 5
+            assert path(process.out.bins[0][2]).text.trim() == '1.5000'
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = [ [ id:'multi' ], file("${projectDir}/tests/fixtures/ncrna/multi.fa") ]
+                input[1] = 3
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}
