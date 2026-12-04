@@ -1,0 +1,80 @@
+nextflow_process {
+
+    name "Test Process RFAM_SELECT"
+    script "../main.nf"
+    process "RFAM_SELECT"
+
+    tag "modules"
+    tag "modules_local"
+    tag "rfam_select"
+
+    test("mirna -> 4 models") {
+        when { process {
+            """
+            input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+            input[1] = 'mirna'
+            input[2] = []
+            """
+        } }
+        then {
+            assert process.success
+            assert path(process.out.models[0]).readLines() == ['MIR166', 'MIR5635', 'MIR159', 'MIR390']
+        }
+    }
+
+    test("plant -> 6 models") {
+        when { process {
+            """
+            input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+            input[1] = 'plant'
+            input[2] = []
+            """
+        } }
+        then {
+            assert process.success
+            assert path(process.out.models[0]).readLines().size() == 6
+        }
+    }
+
+    test("gzipped CM gives the same list as plain") {
+        when { process {
+            """
+            input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm.gz")
+            input[1] = 'plant'
+            input[2] = []
+            """
+        } }
+        then {
+            assert process.success
+            assert path(process.out.models[0]).readLines() == ['MIR166', 'MIR5635', 'MIR159', 'MIR390', 'U2', 'snoR138']
+        }
+    }
+
+    test("custom -> only U2") {
+        when { process {
+            """
+            input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+            input[1] = 'custom'
+            input[2] = file("${projectDir}/tests/fixtures/ncrna/custom_u2.txt")
+            """
+        } }
+        then {
+            assert process.success
+            assert path(process.out.models[0]).readLines() == ['U2']
+        }
+    }
+
+    test("custom with NOT_A_FAMILY -> fails naming it") {
+        when { process {
+            """
+            input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+            input[1] = 'custom'
+            input[2] = file("${projectDir}/tests/fixtures/ncrna/custom_bad.txt")
+            """
+        } }
+        then {
+            assert process.failed
+            assert process.errorReport.contains('NOT_A_FAMILY') || process.stderr.toString().contains('NOT_A_FAMILY')
+        }
+    }
+}

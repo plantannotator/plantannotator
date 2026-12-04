@@ -1,0 +1,27 @@
+nextflow_process {
+
+    name "Test Process RFAM_DOWNLOAD"
+    script "../main.nf"
+    process "RFAM_DOWNLOAD"
+
+    tag "modules"
+    tag "modules_local"
+    tag "rfam_download"
+
+    // network tests are not run: the server's route to ftp.ebi.ac.uk is unreliable
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = '15.1'
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out.cm[0]).exists()
+            assert path(process.out.clanin[0]).exists()
+        }
+    }
+}

@@ -1,0 +1,171 @@
+nextflow_process {
+
+    name "Test Process RFAM_PREPARE"
+    script "../main.nf"
+    process "RFAM_PREPARE"
+
+    tag "modules"
+    tag "modules_local"
+    tag "rfam_prepare"
+    tag "rfam_select"
+
+    test("mirna -> 4 models, clanin filtered, cmpress index") {
+        setup {
+            run("RFAM_SELECT") {
+                script "../../rfam_select/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                    input[1] = 'mirna'
+                    input[2] = []
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                input[1] = file("${projectDir}/assets/test_data/rfam/Rfam.test.clanin")
+                input[2] = RFAM_SELECT.out.models
+                input[3] = 'mirna'
+                input[4] = 'user'
+                input[5] = 'test'
+                """
+            }
+        }
+        then {
+            assert process.success
+            def info = path(process.out.info[0]).readLines()
+            assert info[0].split('\t').toList() == ['rfam_version', 'source', 'cm_md5', 'clanin_md5', 'rfam_set', 'n_models', 'models_md5']
+            def f = info[1].split('\t')
+            assert f[0] == 'test' && f[1] == 'user' && f[4] == 'mirna' && f[5] == '4'
+            assert f[2] == 'de5f158b8f37cf2d67320813d4f40b93'   // raw Rfam.test.cm
+            assert f[3] == 'a5c5ec322e087794c44ae57cb4e79db2'   // raw Rfam.test.clanin
+            assert path(process.out.models_out[0]).readLines() == ['MIR166', 'MIR5635', 'MIR159', 'MIR390']
+            // the only clan (CL00006: U2) has no member in the miRNA subset -> removed
+            assert path(process.out.clanin[0]).text == ''
+            def dir = process.out.rfam_dir[0]
+            ['subset.cm', 'subset.cm.i1f', 'subset.cm.i1i', 'subset.cm.i1m', 'subset.cm.i1p'].each {
+                assert path("${dir}/${it}").exists()
+            }
+        }
+    }
+
+    test("plant -> 6 models, U2 clan kept") {
+        setup {
+            run("RFAM_SELECT") {
+                script "../../rfam_select/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                    input[1] = 'plant'
+                    input[2] = []
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                input[1] = file("${projectDir}/assets/test_data/rfam/Rfam.test.clanin")
+                input[2] = RFAM_SELECT.out.models
+                input[3] = 'plant'
+                input[4] = 'download'
+                input[5] = '15.1'
+                """
+            }
+        }
+        then {
+            assert process.success
+            def f = path(process.out.info[0]).readLines()[1].split('\t')
+            assert f[0] == '15.1' && f[1] == 'download' && f[5] == '6'
+            assert path(process.out.clanin[0]).readLines() == ['CL00006\tU2']
+        }
+    }
+
+    test("custom U2 -> 1 model") {
+        setup {
+            run("RFAM_SELECT") {
+                script "../../rfam_select/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                    input[1] = 'custom'
+                    input[2] = file("${projectDir}/tests/fixtures/ncrna/custom_u2.txt")
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                input[1] = file("${projectDir}/assets/test_data/rfam/Rfam.test.clanin")
+                input[2] = RFAM_SELECT.out.models
+                input[3] = 'custom'
+                input[4] = 'user'
+                input[5] = 'test'
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out.info[0]).readLines()[1].split('\t')[5] == '1'
+        }
+    }
+
+    test("gzipped CM -> same subset as plain; cm_md5 is of the raw .gz") {
+        setup {
+            run("RFAM_SELECT") {
+                script "../../rfam_select/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm.gz")
+                    input[1] = 'plant'
+                    input[2] = []
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm.gz")
+                input[1] = file("${projectDir}/assets/test_data/rfam/Rfam.test.clanin")
+                input[2] = RFAM_SELECT.out.models
+                input[3] = 'plant'
+                input[4] = 'user'
+                input[5] = 'test'
+                """
+            }
+        }
+        then {
+            assert process.success
+            def f = path(process.out.info[0]).readLines()[1].split('\t')
+            assert f[5] == '6'
+            assert f[2] != 'de5f158b8f37cf2d67320813d4f40b93'
+            assert path("${process.out.rfam_dir[0]}/subset.cm").text.count('INFERNAL1') == 6
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                input[1] = file("${projectDir}/assets/test_data/rfam/Rfam.test.clanin")
+                input[2] = file("${projectDir}/tests/fixtures/ncrna/custom_u2.txt")
+                input[3] = 'custom'
+                input[4] = 'user'
+                input[5] = 'test'
+                """
+            }
+        }
+        then {
+            assert process.success
+        }
+    }
+}
