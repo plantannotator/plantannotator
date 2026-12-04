@@ -23,7 +23,7 @@ process BARRNAP_EUK {
     """
     # A dummy ACGT sequence is prepended so the input is never empty for barrnap's nhmmer step;
     # its (never expected) features are deleted from the output again.
-    { printf '>plantannotator_dummy_acgt\\nACGTACGTACGTACGTACGT\\n'; cat ${fasta}; } > input_with_dummy.fa
+    { printf '>plantannotator_dummy_acgt\\nACGTACGTACGTACGTACGT\\n'; case "${fasta}" in *.gz) gzip -cd ${fasta} ;; *) cat ${fasta} ;; esac; } > input_with_dummy.fa
 
     barrnap \\
         --kingdom euk \\

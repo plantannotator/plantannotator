@@ -132,4 +132,30 @@ nextflow_process {
             assert process.success
         }
     }
+
+    test("first bin without hits (comments only): data rows sit between header and footer") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'zero' ], [
+                    file("${projectDir}/tests/fixtures/ncrna/merge_bins/zero_first/bin010.tbl"),
+                    file("${projectDir}/tests/fixtures/ncrna/merge_bins/zero_first/bin001.tbl"),
+                    file("${projectDir}/tests/fixtures/ncrna/merge_bins/zero_first/bin000.tbl") ] ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def lines = path(process.out.tbl[0][1]).linesGzip
+            assert lines.last() == '# [ok]'
+            assert lines.count { it == '# [ok]' } == 1
+            def iSep = lines.findIndexOf { it.startsWith('#---') }
+            def iData = lines.findIndexValues { !it.startsWith('#') }
+            assert iData.size() == 2
+            assert iData.every { it > iSep && it < lines.size() - 3 }
+            assert lines.findAll { !it.startsWith('#') }.collect { it.trim().split(/\s+/)[3] } == ['segB', 'segC']
+            def gff = path(process.out.gff[0][1]).readLines().findAll { !it.startsWith('#') }
+            assert gff.size() == 2
+        }
+    }
 }

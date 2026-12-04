@@ -33,12 +33,12 @@ process CMSCAN_MERGE {
         fi
     done < bins.list
 
-    # comment lines of the first bin (header before the hits, footer after), data rows of all bins in bin order
+    # header of the first bin (up to the #--- separator) and its footer (comment lines after it), data rows of all bins in bin order
     first=\$(head -n 1 bins.list)
     {
-        awk '/^#/ { print; next } { exit }' "tbls/\$first"
+        awk '{ print } /^#---/ { exit }' "tbls/\$first"
         while read -r f; do grep -v '^#' "tbls/\$f" || true; done < bins.list
-        awk '/^#/ { if (d) print; next } { d = 1 }' "tbls/\$first"
+        awk 'sep && /^#/ { print } /^#---/ { sep = 1 }' "tbls/\$first"
     } > ${prefix}.cmscan.tbl
 
     cmscan_tbl2gff3.py \\

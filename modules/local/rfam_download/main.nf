@@ -20,9 +20,11 @@ process RFAM_DOWNLOAD {
 
     script:
     def args = task.ext.args ?: ''
-    // version 'current' -> .../database/CURRENT/; otherwise .../database/<version>/ (e.g. 15.1)
-    def dir  = version == 'current' ? 'CURRENT' : version
-    def base = "https://ftp.ebi.ac.uk/pub/databases/Rfam/${dir}"
+    // only a pinned numeric release (e.g. 15.1) is accepted
+    if (!(version.toString() ==~ /^[0-9]+\.[0-9]+$/)) {
+        error "RFAM_DOWNLOAD: Rfam version must look like 15.1, got '${version}'"
+    }
+    def base = "https://ftp.ebi.ac.uk/pub/databases/Rfam/${version}"
     """
     curl -fsSL --retry 5 --retry-delay 10 ${args} -o Rfam.cm.gz ${base}/Rfam.cm.gz
     curl -fsSL --retry 5 --retry-delay 10 ${args} -o Rfam.clanin ${base}/Rfam.clanin

@@ -168,4 +168,35 @@ nextflow_process {
             assert process.success
         }
     }
+
+    test("space-delimited clanin is filtered (output tab-delimited)") {
+        setup {
+            run("RFAM_SELECT") {
+                script "../../rfam_select/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                    input[1] = 'plant'
+                    input[2] = []
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                input[1] = file("${projectDir}/tests/fixtures/ncrna/space.clanin")
+                input[2] = RFAM_SELECT.out.models
+                input[3] = 'plant'
+                input[4] = 'user'
+                input[5] = 'test'
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out.clanin[0]).readLines() == ['CL00006\tU2\tsnoR138']
+        }
+    }
 }

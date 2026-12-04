@@ -49,7 +49,7 @@ process RFAM_PREPARE {
     fi
 
     # keep clan members that are in the subset; drop clans left without members
-    awk -F'\\t' 'NR==FNR { keep[\$1] = 1; next }
+    awk 'NR==FNR { keep[\$1] = 1; next }
         { out = \$1; n = 0
           for (i = 2; i <= NF; i++) if (\$i in keep) { out = out "\\t" \$i; n++ }
           if (n > 0) print out }' ${models} ${clanin} > subset.clanin

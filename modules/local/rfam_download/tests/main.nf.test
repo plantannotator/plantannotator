@@ -24,4 +24,18 @@ nextflow_process {
             assert path(process.out.clanin[0]).exists()
         }
     }
+
+    test("CURRENT / non-numeric version is rejected") {
+        when {
+            process {
+                """
+                input[0] = 'current'
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert process.errorReport.contains('15.1') || process.stderr.toString().contains('15.1') || process.stdout.toString().contains('15.1')
+        }
+    }
 }

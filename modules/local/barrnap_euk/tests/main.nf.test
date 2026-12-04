@@ -40,4 +40,20 @@ nextflow_process {
             assert process.success
         }
     }
+
+    test("gzipped FASTA gives the same single hit") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'rrnagz' ], file("${projectDir}/tests/fixtures/ncrna/rrna.fa.gz") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def feats = path(process.out.gff[0][1]).readLines().findAll { !it.startsWith('#') && it.trim() }
+            assert feats.size() == 1
+            assert feats[0].split('\t')[0] == 'rrna_pos'
+        }
+    }
 }
