@@ -1,0 +1,10 @@
+#idx target name          accession query name           accession clan name mdl mdl from   mdl to seq from   seq to strand trunc pass   gc  bias  score   E-value inc olp anyidx afrct1 afrct2 winidx wfrct1 wfrct2 mdl len  seq len description of target
+#--- -------------------- --------- -------------------- --------- --------- --- -------- -------- -------- -------- ------ ----- ---- ---- ----- ------ --------- --- --- ------ ------ ------ ------ ------ ------ ------- -------- ---------------------
+1    Plant_U3             RF01847   Chr4                 -         CL00100    cm        1      221   500100   500309      +    no    1 0.52   0.0  152.2   7.1e-39  !   ^       -      -      -      -      -      -     221  1000000 Plant small nucleolar RNA U3
+2    U2                   RF00004   seg2                 -         CL00006    cm        1      192     9000     9195      +    no    1 0.47   0.0  171.5   7.5e-34  !   *       -      -      -      -      -      -     192   200000 U2 spliceosomal RNA
+3    MIR159               RF00638   Chr4                 -         -          cm        1      100   120300   120201      -    no    1 0.45   0.0   80.1   1.2e-12  !   *       -      -      -      -      -      -     100  1000000 microRNA MIR159; a=b, c
+4    5S_rRNA              RF00001   Chr1                 -         CL00113    cm        1      119      700      818      +    no    1 0.55   0.0   90.0   3.3e-20  !   =       -      -      -      -      -      -     119  1000000 5S ribosomal RNA
+5    tRNA                 RF00005   Chr1                 -         CL00001    cm        1       71     2000     2070      +    no    1 0.50   0.0   30.5     0.002  ?   *       -      -      -      -      -      -      71  1000000 tRNA
+6    U6                   RF00026   Chr1                 -         CL00006    cm        1      107     3000     3106      -    no    1 0.44   0.0   75.0   5.0e-15  !   *       -      -      -      -      -      -     107  1000000 U6 spliceosomal RNA
+#
+# Program:         cmscan
