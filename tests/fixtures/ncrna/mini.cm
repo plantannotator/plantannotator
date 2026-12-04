@@ -1,0 +1,60 @@
+INFERNAL1/a [1.1.4 | Dec 2020]
+NAME     MIR159
+ACC      RF00638
+DESC     synthetic test model
+STATES   3
+NODES    1
+CLEN     10
+W        20
+ALPH     RNA
+CM
+  [ ROOT 0 ]
+//
+HMMER3/f [3.3.2 | Nov 2020]
+NAME  MIR159
+ACC   RF00638
+DESC     synthetic test model
+LENG  10
+ALPH  RNA
+HMM          A        C        G        U
+//
+INFERNAL1/a [1.1.4 | Dec 2020]
+NAME     U2
+ACC      RF00004
+DESC     synthetic test model
+STATES   3
+NODES    1
+CLEN     10
+W        20
+ALPH     RNA
+CM
+  [ ROOT 0 ]
+//
+HMMER3/f [3.3.2 | Nov 2020]
+NAME  U2
+ACC   RF00004
+DESC     synthetic test model
+LENG  10
+ALPH  RNA
+HMM          A        C        G        U
+//
+INFERNAL1/a [1.1.4 | Dec 2020]
+NAME     5S_rRNA
+ACC      RF00001
+DESC     synthetic test model
+STATES   3
+NODES    1
+CLEN     10
+W        20
+ALPH     RNA
+CM
+  [ ROOT 0 ]
+//
+HMMER3/f [3.3.2 | Nov 2020]
+NAME  5S_rRNA
+ACC   RF00001
+DESC     synthetic test model
+LENG  10
+ALPH  RNA
+HMM          A        C        G        U
+//
