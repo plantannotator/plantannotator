@@ -155,3 +155,31 @@ It must print `a742f5b8059dcd5d03163a41e2b06aff`, when run from the repository r
 
 The test therefore reports 8/10 = 80% from both BUSCO protein (C 80%, S 80%) and compleasm (S 80%).
 80% equals the default `--qc_min_busco_protein`, so `busco_protein_complete` PASSES.
+
+## `rfam/` (ncRNA test CM)
+
+`rfam/Rfam.test.cm` holds 6 covariance models and `rfam/Rfam.test.clanin` the Rfam clan file restricted to
+them, for the ncRNA module and subworkflow tests. They are not `cmpress`-ed (the pipeline does that).
+
+- **Source:** Rfam 15.1, https://ftp.ebi.ac.uk/pub/databases/Rfam/15.1/ (licence CC0). Input md5s:
+  `Rfam.cm` `07e11b5779200f3b7ea07fd3bd4f546a`, `Rfam.clanin` `9c526f544f0b2789f8e15f5de746f92a`.
+- **Models** (in this order, fetched with `cmfetch` of Infernal 1.1.5): `MIR166`, `MIR5635` (hit in the test
+  genome), `MIR159`, `MIR390` (no hit), `U2`, `snoR138` (non-miRNA, hit). The clanin keeps one clan,
+  `CL00006 U2`; the other 5 models are in no clan.
+- **Cite:** Ontiveros-Palacios N et al. (2025) Rfam 15: RNA families database in 2025. *Nucleic Acids Res*
+  53:D258-D267, doi:10.1093/nar/gkae1023 (the latest paper listed on https://rfam.org).
+
+| committed file | md5 |
+|---|---|
+| `rfam/Rfam.test.cm` | `de5f158b8f37cf2d67320813d4f40b93` |
+| `rfam/Rfam.test.clanin` | `a5c5ec322e087794c44ae57cb4e79db2` |
+
+Rebuild from the full Rfam 15.1 files (Python 3 and `cmfetch`, or docker for the infernal 1.1.5 container;
+the inputs are only read, indexing happens on a temporary copy). Re-running gives byte-identical files:
+
+```bash
+python3 assets/test_data/make_test_rfam.py --cm Rfam.cm --clanin Rfam.clanin
+```
+
+Matching ncRNA fixtures (`multi.fa`, `rrna.fa`) and the results of running Infernal, barrnap and tRNAscan-SE
+on them are in `tests/fixtures/ncrna/README.md`.

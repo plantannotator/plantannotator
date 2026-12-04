@@ -1,4 +1,5 @@
 import subprocess, sys
+from pathlib import Path
 
 NAMES = "assets/rfam/rfam_15.1_families.txt"
 
@@ -67,3 +68,18 @@ def test_cm_input_reads_first_name_per_model(tmp_path):
     p, lines = run(tmp_path, "--cm", "tests/fixtures/ncrna/mini.cm", "--set", "all")
     assert p.returncode == 0
     assert lines == ["MIR159", "U2", "5S_rRNA"]  # one per model, not two
+
+
+def test_real_test_cm(tmp_path):
+    cm = Path(__file__).resolve().parents[2] / "assets" / "test_data" / "rfam" / "Rfam.test.cm"
+    script = Path(__file__).resolve().parents[2] / "bin" / "rfam_subset.py"
+    got = {}
+    for s, want in (("all", ["MIR166", "MIR5635", "MIR159", "MIR390", "U2", "snoR138"]), ("mirna", None)):
+        out = tmp_path / (s + ".txt")
+        p = subprocess.run([sys.executable, str(script), "--cm", str(cm), "--set", s, "--out", str(out)],
+                           capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr
+        got[s] = out.read_text().splitlines()
+        if want:
+            assert sorted(got[s]) == sorted(want)
+    assert sorted(got["mirna"]) == ["MIR159", "MIR166", "MIR390", "MIR5635"]
