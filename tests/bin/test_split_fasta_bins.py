@@ -1,4 +1,4 @@
-import subprocess, sys
+import subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -82,3 +82,37 @@ def test_crlf_input(tmp_path):
     assert p.returncode == 0
     assert (out / "genome_size.txt").read_text().strip() == "8"
     assert records(out / "bin000.fa") == {"a b": "ACGTAC", "c": "GG"}
+    assert (out / "bin000.fa").read_bytes() == b">a b\r\nACGTAC\r\n>c\r\nGG\r\n"
+
+
+def test_wrapped_record_bytes_identical(tmp_path):
+    fa = tmp_path / "w.fa"
+    data = b">w desc\nACGTAC\nGTACGT\nAC\n>x\nTT\n"
+    fa.write_bytes(data)
+    out = tmp_path / "o"
+    p = subprocess.run([sys.executable, str(SCRIPT), "--fasta", str(fa), "--bins", "1",
+                        "--outdir", str(out)], capture_output=True, text=True)
+    assert p.returncode == 0
+    assert (out / "bin000.fa").read_bytes() == data
+    assert (out / "genome_size.txt").read_text().strip() == "16"
+
+
+def test_large_wrapped_record_is_fast(tmp_path):
+    fa = tmp_path / "big.fa"
+    line = b"ACGT" * 15 + b"\n"           # 60 bp/line
+    nlines = 333_334                          # ~20 Mb
+    with open(fa, "wb") as fh:
+        fh.write(b">chrBig test\n")
+        for _ in range(nlines):
+            fh.write(line)
+    out = tmp_path / "o"
+    t0 = time.time()
+    p = subprocess.run([sys.executable, str(SCRIPT), "--fasta", str(fa), "--bins", "2",
+                        "--outdir", str(out)], capture_output=True, text=True)
+    elapsed = time.time() - t0
+    print("elapsed", elapsed)
+    assert p.returncode == 0, p.stderr
+    assert elapsed < 20
+    assert (out / "bin000.fa").read_bytes() == fa.read_bytes()
+    assert (out / "genome_size.txt").read_text().strip() == str(60 * nlines)
+    assert [f.name for f in out.glob("bin*.fa")] == ["bin000.fa"]
