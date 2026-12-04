@@ -1,0 +1,30 @@
+nextflow_process {
+
+    name "Test Process TRNASCANSE (pipeline settings: -E, gff + stats)"
+    script "modules/nf-core/trnascanse/main.nf"
+    process "TRNASCANSE"
+    config "tests/fixtures/ncrna/trnascanse.config"
+
+    tag "modules"
+    tag "trnascanse"
+
+    test("test genome -> 8 tRNAs") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'genome' ], file("${projectDir}/assets/test_data/genome.fa.gz") ]
+                input[1] = true    // write_stats
+                input[2] = false   // write_fasta
+                input[3] = true    // write_gff
+                input[4] = false   // write_bed
+                """
+            }
+        }
+        then {
+            assert process.success
+            def gff = path(process.out.gff[0][1]).readLines().findAll { !it.startsWith('#') && it.trim() }
+            assert gff.count { it.split('\t')[2] == 'tRNA' } == 8
+            assert path(process.out.stats[0][1]).exists()
+        }
+    }
+}
