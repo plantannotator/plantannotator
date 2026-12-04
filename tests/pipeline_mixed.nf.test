@@ -60,6 +60,59 @@ nextflow_pipeline {
             assert !path("$outputDir/dupA/qc/dupA.metrics_check.json").exists()
             // no stray per-process publish dirs from the metrics tools
             assert !path("$outputDir/busco").exists() && !path("$outputDir/compleasm").exists() && !path("$outputDir/tidk").exists()
+            // ncRNA: run for the gate-passed sample only. No ncRNA task of any kind was created for a
+            // gate-FAIL sample (all per-sample ncRNA tasks are tagged with the sample id).
+            def ncrnaTasks = workflow.trace.tasks().collect { it.name }.findAll { it.contains(':NCRNA:') }
+            def perSample = ncrnaTasks.findAll { !(it =~ /:RFAM_(DOWNLOAD|SELECT|PREPARE) /) }
+            for (p in ['SPLIT_FASTA_BINS', 'CMSCAN_BIN', 'CMSCAN_MERGE', 'TRNASCANSE', 'BARRNAP_EUK']) {
+                assert perSample.any { it.contains(":${p} (good") }
+            }
+            assert perSample.every { it =~ /\((good)(:bin[0-9]+)?\)$/ }
+            for (id in ['bad_seqid', 'dupA', 'dupB']) {
+                assert !perSample.any { it.contains("(${id}") }
+                assert !path("$outputDir/${id}/annotation").exists()
+            }
+            for (f in ['cmscan.tbl.gz', 'rfam.gff3', 'miRNA.gff3', 'tRNA.gff3', 'tRNA.stats', 'rRNA.gff3']) {
+                assert path("$outputDir/good/annotation/ncrna/good.${f}").exists()
+            }
+            // the synthetic genome has no hits: header-only GFF3, not a failure
+            assert path("$outputDir/good/annotation/ncrna/good.rfam.gff3").readLines() == ['##gff-version 3']
+            assert path("$outputDir/pipeline_info/rfam/rfam_info.tsv").exists()
+            // intermediates are not published
+            assert !path("$outputDir/split").exists() && !path("$outputDir/cmscan").exists() && !path("$outputDir/rfam").exists()
+        }
+    }
+
+    test("a sample whose CMSCAN_MERGE crashes FAILs with missing:ncrna_rfam; the other sample completes") {
+        config "./fixtures/ncrna/crash_cmscan_merge.config"
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_ncrna_crash.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = new File("${fix}/samplesheet_ncrna_crash.csv").text.replace('@FIX@', fix)
+                input = sheet.absolutePath
+            }
+        }
+        then {
+            assert workflow.failed
+            assert workflow.trace.failed().collect { it.name }.findAll { it.contains('CMSCAN_MERGE') } ==
+                ['PLANTANNOTATOR_PLANTANNOTATOR:PLANTANNOTATOR:NCRNA:CMSCAN_MERGE (ncrna_crash)']
+            // the run is failed by FINAL_STATUS_EXIT at the end, not aborted by the crash
+            assert workflow.stdout.any { it.contains('FINAL_STATUS_EXIT') }
+            def st = path("$outputDir/pipeline_info/sample_status.tsv").readLines()
+            assert st == ["id\tstatus\tfailed_checks\twarned_checks",
+                          "good\tWARN\t-\tmetrics:busco_protein_complete",
+                          "ncrna_crash\tFAIL\tmissing:ncrna_rfam\tmetrics:busco_protein_complete"]
+            // the crashed sample keeps its other outputs (tRNA, rRNA, sequences); only Rfam is missing
+            def nc = "$outputDir/ncrna_crash/annotation/ncrna"
+            assert !path("${nc}/ncrna_crash.rfam.gff3").exists() && !path("${nc}/ncrna_crash.cmscan.tbl.gz").exists()
+            assert path("${nc}/ncrna_crash.tRNA.gff3").exists() && path("${nc}/ncrna_crash.rRNA.gff3").exists()
+            assert path("$outputDir/ncrna_crash/sequences/ncrna_crash.protein.annotation.faa").exists()
+            for (f in ['cmscan.tbl.gz', 'rfam.gff3', 'miRNA.gff3', 'tRNA.gff3', 'tRNA.stats', 'rRNA.gff3']) {
+                assert path("$outputDir/good/annotation/ncrna/good.${f}").exists()
+            }
         }
     }
 

@@ -1,0 +1,3 @@
+id,fasta,gff,protein
+good,@FIX@/good.fa,@FIX@/good.gff3,
+ncrna_crash,@FIX@/author.fa,@FIX@/author.gff3,

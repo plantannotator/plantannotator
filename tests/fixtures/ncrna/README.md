@@ -6,6 +6,9 @@
 | `rrna.fa` | `rrna_pos` (5,000 bp random + a plant 5.8S rRNA in the middle) and `telo_start` (3,000 bp: 2,000 bp `CCCTAAA` repeats, then random) | `adf3c5400727d97b70369d7d95e0d115` |
 | `mini.cm`, `fmt2_sample.tbl` | synthetic unit-test inputs of `bin/cmscan_tbl2gff3.py` / `bin/rfam_subset.py` | |
 | `make_ncrna_fixtures.py` | builds `multi.fa` and `rrna.fa` (fixed seed 20261204; byte-identical on re-run) | |
+| `multi.plant.rfam.gff3`, `multi.plant.tbl_rows.txt` | golden NCRNA output for `multi.fa`, `plant` subset of the test CM: the GFF3 and the tblout data rows (no `#` lines, sorted). Both the 1-bin and the 3-bin subworkflow test must reproduce them exactly (binning equivalence). Taken from a 1-bin run whose 4 hits match the table below; regenerate only that way | |
+| `custom_mir159_mir390.txt` | custom list of two families with no hit in `multi.fa` | |
+| `crash_cmscan_merge.config`, `crash_cmscan_bin.config` | test-only configs that make CMSCAN_MERGE (sample `ncrna_crash`) / one CMSCAN_BIN bin (sample `good`, `bin001`) exit non-zero via an unknown option | |
 
 The Rfam test CM (`assets/test_data/rfam/Rfam.test.cm`, md5 `de5f158b8f37cf2d67320813d4f40b93`) and its
 clanin (`Rfam.test.clanin`, md5 `a5c5ec322e087794c44ae57cb4e79db2`) are described in

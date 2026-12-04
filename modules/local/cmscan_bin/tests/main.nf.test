@@ -68,6 +68,59 @@ nextflow_process {
         }
     }
 
+    test("subset without clan members (empty filtered clanin) -> cmscan runs without --clanin") {
+        setup {
+            run("SPLIT_FASTA_BINS") {
+                script "../../split_fasta_bins/main.nf"
+                process {
+                    """
+                    input[0] = [ [ id:'multi' ], file("${projectDir}/tests/fixtures/ncrna/multi.fa") ]
+                    input[1] = 1
+                    """
+                }
+            }
+            run("RFAM_SELECT") {
+                script "../../rfam_select/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                    input[1] = 'mirna'
+                    input[2] = []
+                    """
+                }
+            }
+            run("RFAM_PREPARE") {
+                script "../../rfam_prepare/main.nf"
+                process {
+                    """
+                    input[0] = file("${projectDir}/assets/test_data/rfam/Rfam.test.cm")
+                    input[1] = file("${projectDir}/assets/test_data/rfam/Rfam.test.clanin")
+                    input[2] = RFAM_SELECT.out.models
+                    input[3] = 'mirna'
+                    input[4] = 'user'
+                    input[5] = 'test'
+                    """
+                }
+            }
+        }
+        when {
+            process {
+                """
+                input[0] = SPLIT_FASTA_BINS.out.bins.map { meta, fa, zmb -> [ meta, fa, zmb.text.trim() ] }
+                input[1] = RFAM_PREPARE.out.rfam_dir
+                input[2] = RFAM_PREPARE.out.clanin
+                """
+            }
+        }
+        then {
+            assert process.success
+            // the test clanin has one clan (U2 only); the mirna subset keeps none of it
+            assert path(process.out.tbl[0][1]).readLines().last() == '# [ok]'
+            def hits = path(process.out.tbl[0][1]).readLines().findAll { !it.startsWith('#') }.collect { it.trim().split(/\s+/)[1] }
+            assert hits.sort() == ['MIR166', 'MIR5635']
+        }
+    }
+
     test("stub") {
         options "-stub"
         when {

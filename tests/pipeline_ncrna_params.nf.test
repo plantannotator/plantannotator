@@ -1,0 +1,131 @@
+nextflow_pipeline {
+
+    name "Pipeline: ncRNA (Rfam) parameters"
+    script "../main.nf"
+    tag "pipeline"
+    tag "pipeline_ncrna_params"
+
+    // Bad parameter combinations stop the run at startup, before any process. tests/nextflow.config
+    // sets --rfam_cm/--rfam_clanin to the 6-model test CM, so nothing is downloaded.
+
+    test("--rfam_set custom without --rfam_custom_list stops at startup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                rfam_set = 'custom'
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('`--rfam_set custom` needs `--rfam_custom_list`') }
+            assert workflow.trace.tasks().size() == 0
+            assert !path("$outputDir/good").exists()
+        }
+    }
+
+    test("--rfam_custom_list without --rfam_set custom stops at startup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                rfam_custom_list = "${projectDir}/tests/fixtures/ncrna/custom_u2.txt"
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('`--rfam_custom_list` is only used with `--rfam_set custom`') }
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+
+    test("--rfam_cm without --rfam_clanin stops at startup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                rfam_clanin = null
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('`--rfam_cm` and `--rfam_clanin` go together') }
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+
+    test("--rfam_version CURRENT is rejected") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                rfam_version = 'CURRENT'
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('rfam_version') }
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+
+    test("--cmscan_bins 0 is rejected") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                cmscan_bins = 0
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('cmscan_bins') }
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+
+    test("--rfam_set all warns at startup and scans every model of the CM") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                rfam_set = 'all'
+            }
+        }
+        then {
+            assert workflow.success
+            // log.warn reaches the console and the log; nf-test captures the log
+            assert path("$metaDir/nextflow.log").text.contains('WARN  nextflow.Nextflow - `--rfam_set all` scans every Rfam family')
+            def info = path("$outputDir/pipeline_info/rfam/rfam_info.tsv").readLines()[1].split('\t')
+            assert info[4] == 'all' && info[5] == '6'
+            assert path("$outputDir/pipeline_info/sample_status.tsv").readLines()[1] == "good\tWARN\t-\tmetrics:busco_protein_complete"
+            // the ncRNA tools report their versions for the run
+            def versions = path("$outputDir/pipeline_info/plantannotator_software_mqc_versions.yml").text
+            assert versions.contains('infernal') && versions.contains('tRNAscan-SE') && versions.contains('barrnap')
+        }
+    }
+}

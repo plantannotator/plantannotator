@@ -170,6 +170,47 @@ def validateInputParameters() {
     if (params.run_fcsgx && !params.fcsgx_taxid) {
         error("`--run_fcsgx` needs `--fcsgx_taxid` (NCBI taxonomy id of the sequenced organism, e.g. 4747 for Orchidaceae).")
     }
+    validateNcrnaParameters()
+}
+
+//
+// ncRNA (Rfam) parameters. The schema checks most of these too; repeating them here keeps
+// direct callers (and runs with --validate_params false) from reaching any process.
+//
+def validateNcrnaParameters() {
+    def rfam_set = params.rfam_set as String
+    if (!(rfam_set in ['mirna', 'plant', 'all', 'custom'])) {
+        error("`--rfam_set` must be mirna, plant, all or custom, got '${rfam_set}'.")
+    }
+    if (rfam_set == 'custom' && !params.rfam_custom_list) {
+        error("`--rfam_set custom` needs `--rfam_custom_list` (a text file with one Rfam family name per line).")
+    }
+    if (rfam_set != 'custom' && params.rfam_custom_list) {
+        error("`--rfam_custom_list` is only used with `--rfam_set custom` (got `--rfam_set ${rfam_set}`). Drop the list or set `--rfam_set custom`.")
+    }
+    if (!params.rfam_cm != !params.rfam_clanin) {
+        error("`--rfam_cm` and `--rfam_clanin` go together: give both (local Rfam files, no download) or neither (download Rfam ${params.rfam_version}).")
+    }
+    // On the command line Nextflow turns `--rfam_version 15.1` into a number (and 14.10 into 14.1),
+    // so a number is accepted, with a warning naming the release that will be downloaded.
+    if (params.rfam_version instanceof Number && !params.rfam_cm) {
+        log.warn("`--rfam_version` was read as the number ${params.rfam_version}: Rfam ${params.rfam_version} will be downloaded. " +
+            "For a release with a trailing zero (e.g. 14.10) give the version as a string in a -params-file.")
+    }
+    if (!(params.rfam_version.toString() ==~ /^[0-9]+\.[0-9]+$/)) {
+        error("`--rfam_version` must be a pinned Rfam release such as 15.1, got '${params.rfam_version}' (CURRENT is not accepted: results would change with each new release).")
+    }
+    def bins = params.cmscan_bins
+    if (!(bins instanceof Integer || bins instanceof Long || (bins instanceof String && bins ==~ /^[0-9]+$/)) || (bins as long) < 1) {
+        error("`--cmscan_bins` must be an integer >= 1, got '${bins}'.")
+    }
+    if (rfam_set == 'all') {
+        log.warn(
+            "`--rfam_set all` scans every Rfam family (about 4,227 models in Rfam 15.1) against every genome. " +
+            "cmscan run time grows with the number of models: a 2 Gb genome can take weeks even with `--cmscan_bins`. " +
+            "Use `--rfam_set mirna` (313 models), `plant` (632) or `custom` unless you need every family."
+        )
+    }
 }
 
 def toolCitationText() {

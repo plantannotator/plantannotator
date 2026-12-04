@@ -17,6 +17,9 @@
                 "AGAT_SPSTATISTICS": {
                     "agat": "1.6.1"
                 },
+                "BARRNAP_EUK": {
+                    "barrnap": 0.9
+                },
                 "BUSCO_PROTEIN": {
                     "busco": "6.1.0"
                 },
@@ -33,6 +36,12 @@
                     "python": "3.12.12"
                 },
                 "CLEAN_LONGEST": {
+                    "python": "3.12.12"
+                },
+                "CMSCAN_BIN": {
+                    "infernal": "1.1.5"
+                },
+                "CMSCAN_MERGE": {
                     "python": "3.12.12"
                 },
                 "COMPLEASM_RUN": {
@@ -56,6 +65,15 @@
                 "PUBLISH_SEQUENCES": {
                     "busybox": "1.36.1"
                 },
+                "RFAM_PREPARE": {
+                    "infernal": "1.1.5"
+                },
+                "RFAM_SELECT": {
+                    "python": "3.12.12"
+                },
+                "SPLIT_FASTA_BINS": {
+                    "python": "3.12.12"
+                },
                 "SUMMARIZE_QC_METRICS": {
                     "python": "3.12.12"
                 },
@@ -64,6 +82,9 @@
                 },
                 "TIDK_SEARCH": {
                     "tidk": "0.2.7"
+                },
+                "TRNASCANSE": {
+                    "tRNAscan-SE": "2.0.13"
                 },
                 "Workflow": {
                     "plantannotator/plantannotator": "v1.0.0dev"
@@ -95,8 +116,19 @@
                 "multiqc/multiqc_report.html",
                 "pipeline_info",
                 "pipeline_info/plantannotator_software_mqc_versions.yml",
+                "pipeline_info/rfam",
+                "pipeline_info/rfam/models.txt",
+                "pipeline_info/rfam/rfam_info.tsv",
                 "pipeline_info/sample_status.tsv",
                 "test_genome",
+                "test_genome/annotation",
+                "test_genome/annotation/ncrna",
+                "test_genome/annotation/ncrna/test_genome.cmscan.tbl.gz",
+                "test_genome/annotation/ncrna/test_genome.miRNA.gff3",
+                "test_genome/annotation/ncrna/test_genome.rRNA.gff3",
+                "test_genome/annotation/ncrna/test_genome.rfam.gff3",
+                "test_genome/annotation/ncrna/test_genome.tRNA.gff3",
+                "test_genome/annotation/ncrna/test_genome.tRNA.stats",
                 "test_genome/qc",
                 "test_genome/qc/test_genome.agat_stats.txt",
                 "test_genome/qc/test_genome.busco_proteins.short_summary.json",
@@ -122,7 +154,13 @@
                 "multiqc_busco.txt:md5,e50baac884d99e0056cfeb11133c932e",
                 "multiqc_citations.txt:md5,f7a1be5b698af01c2993c9f76f3647f9",
                 "multiqc_general_stats.txt:md5,ade2a07e690eaf2c8a8a54a6b476852b",
+                "models.txt:md5,ad79ba00a7a50fbd8370ca938182cd90",
+                "rfam_info.tsv:md5,38ea68c663706e58991b896019c201fc",
                 "sample_status.tsv:md5,81a4fb9612c387a2ee72d73fc9c3fe8f",
+                "test_genome.miRNA.gff3:md5,eabb985beda2d1ec5fbe29b446f759b9",
+                "test_genome.rRNA.gff3:md5,df19e1b84ba6f691d20c72b397c88abf",
+                "test_genome.rfam.gff3:md5,eabb985beda2d1ec5fbe29b446f759b9",
+                "test_genome.tRNA.gff3:md5,f266337fb8f9ffd56b90c740457a8c85",
                 "test_genome.agat_stats.txt:md5,f5298bffed1112ba1823d27d17f10b53",
                 "test_genome.compleasm.summary.txt:md5,bc4e165e436a973601e690474145b4f6",
                 "test_genome.gfastats.txt:md5,c3bcc699f456fa09e745ceaa096e5979",
@@ -139,7 +177,7 @@
                 "test_genome.protein.longest.faa:md5,9c6f0395735aa867458c21c69d9e958a"
             ]
         ],
-        "timestamp": "2026-12-03T13:52:01.243116378",
+        "timestamp": "2026-12-04T14:10:29.802675332",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "25.10.4"

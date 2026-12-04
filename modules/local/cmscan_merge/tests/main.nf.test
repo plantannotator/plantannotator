@@ -115,7 +115,10 @@ nextflow_process {
             }
         }
         then {
-            assert process.failed
+            // CMSCAN_MERGE runs under errorStrategy 'ignore' (conf/modules.config): the run goes on,
+            // the task itself failed and emitted nothing
+            assert process.trace.failed().size() == 1
+            assert process.out.gff == [] && process.out.tbl == []
         }
     }
 

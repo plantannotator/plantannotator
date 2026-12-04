@@ -219,6 +219,10 @@ def main():
     write("samplesheet_gz.csv", "id,fasta,gff,protein\n"
           "good,@FIX@/good.fa,@FIX@/good.gff3,\n"
           "gz,@FIX@/gz.fa.gz,@FIX@/gz.gff3.gz,\n")
+    # ncrna_crash: a valid sample (author's genome and GFF) whose CMSCAN_MERGE a test config breaks
+    write("samplesheet_ncrna_crash.csv", "id,fasta,gff,protein\n"
+          "good,@FIX@/good.fa,@FIX@/good.gff3,\n"
+          "ncrna_crash,@FIX@/author.fa,@FIX@/author.gff3,\n")
     write("samplesheet_unreadable.csv", "id,fasta,gff,protein\n"
           "good,@FIX@/good.fa,@FIX@/good.gff3,\n"
           "trunc_fasta,@FIX@/trunc_fasta.fa.gz,@FIX@/trunc_fasta.gff3,\n"

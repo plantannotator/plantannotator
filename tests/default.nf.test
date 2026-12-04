@@ -46,6 +46,22 @@ nextflow_pipeline {
                 { assert postCheck('transcript_count_preserved').status == 'PASS' },
                 { assert postCheck('transcript_count_preserved').value == 1.0 },
                 { assert path("${params.outdir}/pipeline_info/sample_status.tsv").readLines()[1].startsWith('test_genome\t') },
+                // ncRNA (test Rfam CM, `mirna` subset = 4 models): the two miRNA hits of the region,
+                // 8 tRNAs, no rRNA (tests/fixtures/ncrna/README.md)
+                { assert path("${params.outdir}/pipeline_info/sample_status.tsv").readLines() ==
+                         ["id\tstatus\tfailed_checks\twarned_checks", "test_genome\tPASS\t-\t-"] },
+                { def gffRows = { String f -> path(f).readLines().findAll { !it.startsWith('#') && it.trim() }.collect { it.split('\t') } }
+                  def nc = "${params.outdir}/test_genome/annotation/ncrna"
+                  def mir = gffRows("${nc}/test_genome.miRNA.gff3")
+                  assert mir.collect { it[8].find(/Name=[^;]+/) }.sort() == ['Name=MIR166', 'Name=MIR5635']
+                  assert gffRows("${nc}/test_genome.rfam.gff3").size() == 2
+                  assert gffRows("${nc}/test_genome.tRNA.gff3").count { it[2] == 'tRNA' } == 8
+                  assert path("${nc}/test_genome.rRNA.gff3").readLines() == ['##gff-version 3']
+                  assert path("${nc}/test_genome.cmscan.tbl.gz").linesGzip.last() == '# [ok]'
+                  assert path("${nc}/test_genome.tRNA.stats").exists()
+                  def info = path("${params.outdir}/pipeline_info/rfam/rfam_info.tsv").readLines()[1].split('\t')
+                  assert info[1] == 'user' && info[4] == 'mirna' && info[5] == '4'
+                  assert path("${params.outdir}/pipeline_info/rfam/models.txt").readLines().size() == 4 },
                 { assert snapshot(
                     // pipeline versions.yml file for multiqc from which Nextflow version is removed because we test pipelines on multiple Nextflow versions
                     removeNextflowVersion("$outputDir/pipeline_info/plantannotator_software_mqc_versions.yml"),

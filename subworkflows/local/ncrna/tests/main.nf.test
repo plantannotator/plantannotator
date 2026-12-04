@@ -1,0 +1,190 @@
+nextflow_workflow {
+
+    name "Test Subworkflow NCRNA"
+    script "../main.nf"
+    workflow "NCRNA"
+    tag "subworkflows"
+    tag "subworkflows_local"
+    tag "ncrna"
+
+    // Rfam: the 6-model test CM (assets/test_data/rfam/); its `plant` subset is all 6 models.
+    // multi.fa (tests/fixtures/ncrna/README.md) holds exactly 4 hits: MIR166 (seg2), U2 and
+    // snoR138 (seg3), MIR5635 (seg4). seg2..seg5 headers carry a description after the id.
+    //
+    // Binning equivalence (spec section 6): the 1-bin and the 3-bin run must both reproduce
+    // multi.plant.rfam.gff3 byte for byte and multi.plant.tbl_rows.txt (tblout data rows, `#`
+    // lines dropped, sorted) line for line, so the two runs are identical to each other. Params
+    // are per test, so the two runs cannot share one test; the committed golden files stand
+    // between them (regenerate only from a 1-bin run whose 4 hits are checked below).
+
+    test("plant, 1 bin: the 4 known hits; golden rfam.gff3 and tbl rows; tRNA, rRNA, rfam_info") {
+        when {
+            params {
+                rfam_set    = 'plant'
+                cmscan_bins = 1
+            }
+            workflow {
+                """
+                input[0] = channel.of([ [ id:'multi' ], file('${projectDir}/tests/fixtures/ncrna/multi.fa') ])
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            def fix = "${projectDir}/tests/fixtures/ncrna"
+            def rfam = path(workflow.out.rfam_gff[0][1])
+            def rows = path(workflow.out.cmscan_tbl[0][1]).linesGzip.findAll { !it.startsWith('#') }.sort()
+            assertAll(
+                { assert workflow.trace.succeeded().count { it.name.contains('CMSCAN_BIN') } == 1 },
+                { assert rfam.text == new File("${fix}/multi.plant.rfam.gff3").text },
+                { assert rows == new File("${fix}/multi.plant.tbl_rows.txt").readLines() },
+                { assert rows.size() == 4 },
+                // independent of the golden files: the 4 hits from the fixture README
+                { def key = { f -> "${f[0]}:${f[3]}-${f[4]}:${f[6]}:${f[8].find(/Name=[^;]+/)}".toString() }
+                  def gff = rfam.readLines().findAll { !it.startsWith('#') }.collect { it.split('\t') }
+                  assert gff.collect(key).sort() == [
+                      'seg2:69851-69996:-:Name=MIR166',
+                      'seg3:215273-215468:+:Name=U2',
+                      'seg3:87898-88053:+:Name=snoR138',
+                      'seg4:123940-124121:+:Name=MIR5635',
+                  ].sort()
+                  // seg2's header is `>seg2 test description`: the seqid is the first token only
+                  assert gff.find { it[8].contains('Name=MIR166') }[0] == 'seg2'
+                  def mir = path(workflow.out.mirna_gff[0][1]).readLines().findAll { !it.startsWith('#') }.collect { it.split('\t') }
+                  assert mir.collect(key).sort() == ['seg2:69851-69996:-:Name=MIR166', 'seg4:123940-124121:+:Name=MIR5635'] },
+                { assert path(workflow.out.cmscan_tbl[0][1]).linesGzip.last() == '# [ok]' },
+                { def info = path(workflow.out.rfam_info[0]).readLines()
+                  assert info[0] == "rfam_version\tsource\tcm_md5\tclanin_md5\trfam_set\tn_models\tmodels_md5"
+                  def r = info[1].split('\t')
+                  assert r[0] == 'unspecified' && r[1] == 'user' && r[4] == 'plant' && r[5] == '6' },
+                // the 1.5 Mb test region cut into 5 segments: tRNAs present, the seqids are first tokens
+                { def trna = path(workflow.out.trna_gff[0][1]).readLines().findAll { !it.startsWith('#') && it.trim() }.collect { it.split('\t') }
+                  assert trna.count { it[2] == 'tRNA' } > 0
+                  assert trna.every { it[0] ==~ /seg[1-5]/ } },
+                { assert path(workflow.out.trna_stats[0][1]).exists() },
+                { assert path(workflow.out.rrna_gff[0][1]).readLines() == ['##gff-version 3'] }
+            )
+        }
+    }
+
+    test("plant, 3 bins: identical to the 1-bin run; a second sample is merged separately") {
+        when {
+            params {
+                rfam_set    = 'plant'
+                cmscan_bins = 3
+            }
+            workflow {
+                """
+                input[0] = channel.of(
+                    [ [ id:'multi' ], file('${projectDir}/tests/fixtures/ncrna/multi.fa') ],
+                    [ [ id:'good' ],  file('${projectDir}/tests/fixtures/pipeline/good.fa') ]
+                )
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            def fix = "${projectDir}/tests/fixtures/ncrna"
+            def byId = { ch -> ch.collectEntries { [ (it[0].id): it[1] ] } }
+            def rfam = byId(workflow.out.rfam_gff)
+            def tbl = byId(workflow.out.cmscan_tbl)
+            def bins = workflow.trace.succeeded().findAll { it.name.contains('CMSCAN_BIN') }.collect { it.name }
+            assertAll(
+                // multi.fa: 5 sequences -> 3 bins; good.fa: 2 sequences -> 2 bins
+                { assert bins.count { it.contains('(multi:') } == 3 },
+                { assert bins.count { it.contains('(good:') } == 2 },
+                { assert rfam.keySet() == ['multi', 'good'] as Set },
+                { assert path(rfam.multi).text == new File("${fix}/multi.plant.rfam.gff3").text },
+                { assert path(tbl.multi).linesGzip.findAll { !it.startsWith('#') }.sort() ==
+                         new File("${fix}/multi.plant.tbl_rows.txt").readLines() },
+                { assert path(tbl.multi).linesGzip.last() == '# [ok]' },
+                // no hits in the synthetic genome: a header-only GFF3, not an error
+                { assert path(rfam.good).readLines() == ['##gff-version 3'] },
+                { assert path(byId(workflow.out.mirna_gff).good).readLines() == ['##gff-version 3'] },
+                { assert path(tbl.good).linesGzip.findAll { !it.startsWith('#') } == [] },
+                { assert byId(workflow.out.trna_gff).keySet() == ['multi', 'good'] as Set },
+                { assert byId(workflow.out.rrna_gff).keySet() == ['multi', 'good'] as Set }
+            )
+        }
+    }
+
+    test("one crashed bin: that sample gets no Rfam output (never a partial merge); the other sample is merged") {
+        config "../../../../tests/fixtures/ncrna/crash_cmscan_bin.config"
+        when {
+            params {
+                rfam_set    = 'plant'
+                cmscan_bins = 3
+            }
+            workflow {
+                """
+                input[0] = channel.of(
+                    [ [ id:'multi' ], file('${projectDir}/tests/fixtures/ncrna/multi.fa') ],
+                    [ [ id:'good' ],  file('${projectDir}/tests/fixtures/pipeline/good.fa') ]
+                )
+                """
+            }
+        }
+        then {
+            // CMSCAN_BIN is under errorStrategy 'ignore' (conf/modules.config)
+            assert workflow.success
+            assertAll(
+                { assert workflow.trace.failed().collect { it.name }.findAll { it.contains('CMSCAN_BIN') } == ['NCRNA:CMSCAN_BIN (good:bin001)'] },
+                { assert workflow.trace.succeeded().any { it.name == 'NCRNA:CMSCAN_BIN (good:bin000)' } },
+                { assert !workflow.trace.tasks().any { it.name == 'NCRNA:CMSCAN_MERGE (good)' } },
+                { assert workflow.out.rfam_gff.collect { it[0].id } == ['multi'] },
+                { assert workflow.out.cmscan_tbl.collect { it[0].id } == ['multi'] },
+                { assert path(workflow.out.rfam_gff[0][1]).text == new File("${projectDir}/tests/fixtures/ncrna/multi.plant.rfam.gff3").text },
+                // tRNA and rRNA do not depend on cmscan
+                { assert workflow.out.trna_gff.collect { it[0].id }.sort() == ['good', 'multi'] },
+                { assert workflow.out.rrna_gff.collect { it[0].id }.sort() == ['good', 'multi'] }
+            )
+        }
+    }
+
+    test("stub: without --rfam_cm/--rfam_clanin Rfam --rfam_version is downloaded (source download)") {
+        options "-stub"
+        when {
+            params {
+                rfam_cm     = null
+                rfam_clanin = null
+            }
+            workflow {
+                """
+                input[0] = channel.of([ [ id:'multi' ], file('${projectDir}/tests/fixtures/ncrna/multi.fa') ])
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            assertAll(
+                { assert workflow.trace.succeeded().collect { it.name }.contains('NCRNA:RFAM_DOWNLOAD (Rfam 15.1)') },
+                { assert workflow.trace.succeeded().collect { it.name }.contains('NCRNA:RFAM_PREPARE (15.1)') },
+                { assert path(workflow.out.rfam_info[0]).readLines()[1].split('\t')[1] == 'download' },
+                { assert workflow.out.rfam_gff.collect { it[0].id } == ['multi'] }
+            )
+        }
+    }
+
+    test("custom list with families that have no hit (MIR159, MIR390): header-only rfam.gff3, success") {
+        when {
+            params {
+                rfam_set         = 'custom'
+                rfam_custom_list = "${projectDir}/tests/fixtures/ncrna/custom_mir159_mir390.txt"
+            }
+            workflow {
+                """
+                input[0] = channel.of([ [ id:'multi' ], file('${projectDir}/tests/fixtures/ncrna/multi.fa') ])
+                """
+            }
+        }
+        then {
+            assert workflow.success
+            assertAll(
+                { assert path(workflow.out.rfam_gff[0][1]).readLines() == ['##gff-version 3'] },
+                { assert path(workflow.out.mirna_gff[0][1]).readLines() == ['##gff-version 3'] },
+                { def r = path(workflow.out.rfam_info[0]).readLines()[1].split('\t')
+                  assert r[4] == 'custom' && r[5] == '2' }
+            )
+        }
+    }
+}

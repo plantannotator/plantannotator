@@ -25,10 +25,16 @@ process CMSCAN_BIN {
     def bin  = bin_fa.baseName
     // -Z is the genome size in Mb (the same for every bin of a genome); no --oclan; the full
     // text output is too large to keep (-o /dev/null); --cpu 1: cmscan does not scale with threads.
+    // A subset without clan members (e.g. a custom list) has an empty filtered clanin, which
+    // cmscan rejects ("no clans present in file"); then there is no clan competition to
+    // resolve and --clanin is left out.
     """
+    clanin_opt=""
+    if grep -q '[^[:space:]]' ${clanin}; then clanin_opt="--clanin ${clanin}"; fi
+
     cmscan \\
         --cut_ga --rfam --nohmmonly --fmt 2 \\
-        --clanin ${clanin} \\
+        \$clanin_opt \\
         -Z ${zmb} \\
         --cpu 1 \\
         ${args} \\

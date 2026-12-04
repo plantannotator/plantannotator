@@ -140,6 +140,60 @@
                 }
             }
         },
+        "ncrna_options": {
+            "title": "ncRNA options",
+            "type": "object",
+            "fa_icon": "fas fa-dna",
+            "description": "Rfam covariance-model scan (Infernal cmscan), tRNAscan-SE and barrnap on every genome that passes the input gate.",
+            "properties": {
+                "rfam_set": {
+                    "type": "string",
+                    "default": "mirna",
+                    "enum": ["mirna", "plant", "all", "custom"],
+                    "description": "Rfam families scanned by cmscan: `mirna` (names starting with MIR; 313 in Rfam 15.1), `plant` (miRNA, snoRNA, spliceosomal, plant SRP/U-RNAs, plastid, RNase MRP, telomerase; 632), `all` (every family, about 4,227) or `custom` (`--rfam_custom_list`).",
+                    "help_text": "`all` is very slow: on a 2 Gb genome cmscan with every Rfam family can take weeks. Selection is by family name, so it works for any Rfam release.",
+                    "fa_icon": "fas fa-filter"
+                },
+                "rfam_custom_list": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Text file with one Rfam family name per line; required by, and only allowed with, `--rfam_set custom`.",
+                    "help_text": "Names not present in the Rfam CM stop the run before any cmscan, listing the missing names.",
+                    "fa_icon": "fas fa-list"
+                },
+                "rfam_version": {
+                    "type": ["string", "number"],
+                    "default": "15.1",
+                    "pattern": "^[0-9]+\\.[0-9]+$",
+                    "description": "Rfam release downloaded from ftp.ebi.ac.uk when `--rfam_cm`/`--rfam_clanin` are not given (a pinned number such as 15.1; `CURRENT` is not accepted).",
+                    "help_text": "Nextflow reads a number on the command line as a number, so `--rfam_version 14.10` arrives as 14.1 (a different release). Give a release with a trailing zero as a string in a `-params-file` (`rfam_version: \"14.10\"`). A number is accepted and a warning shows the release that will be used.",
+                    "fa_icon": "fas fa-code-branch"
+                },
+                "rfam_cm": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Local Rfam covariance models (`Rfam.cm` or `Rfam.cm.gz`); use together with `--rfam_clanin` instead of downloading.",
+                    "fa_icon": "fas fa-database"
+                },
+                "rfam_clanin": {
+                    "type": "string",
+                    "format": "file-path",
+                    "exists": true,
+                    "description": "Local `Rfam.clanin` matching `--rfam_cm`; give both or neither.",
+                    "fa_icon": "fas fa-database"
+                },
+                "cmscan_bins": {
+                    "type": "integer",
+                    "default": 16,
+                    "minimum": 1,
+                    "description": "Number of length-balanced bins each genome is split into for parallel cmscan jobs (sequences are never cut; at most one bin per sequence).",
+                    "help_text": "cmscan does not scale with threads, so each bin runs with `--cpu 1` as its own job. The run time is bounded below by the longest sequence.",
+                    "fa_icon": "fas fa-th"
+                }
+            }
+        },
         "institutional_config_options": {
             "title": "Institutional config options",
             "type": "object",
@@ -297,6 +351,9 @@
         },
         {
             "$ref": "#/$defs/input_qc_options"
+        },
+        {
+            "$ref": "#/$defs/ncrna_options"
         },
         {
             "$ref": "#/$defs/institutional_config_options"
