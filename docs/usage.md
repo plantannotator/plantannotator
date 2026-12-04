@@ -48,6 +48,44 @@ annotation.
 
 An [example samplesheet](../assets/samplesheet.csv) has been provided with the pipeline.
 
+## ncRNA annotation
+
+Every genome that passes the input gate is scanned with Infernal `cmscan` against Rfam covariance models, and with tRNAscan-SE and barrnap. Rfam is downloaded (or taken from local files) once per run.
+
+| Parameter            | Default | Description                                                                                                                                 |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--rfam_set`         | `mirna` | Which Rfam families to scan: `mirna`, `plant`, `all` or `custom` (see below).                                                               |
+| `--rfam_custom_list` |         | Text file, one Rfam family name per line; required by, and only allowed with, `--rfam_set custom`.                                          |
+| `--rfam_version`     | `15.1`  | Rfam release downloaded from `https://ftp.ebi.ac.uk/pub/databases/Rfam/<version>/` (`Rfam.cm.gz` and `Rfam.clanin`). `CURRENT` is rejected. |
+| `--rfam_cm`          |         | Local `Rfam.cm` or `Rfam.cm.gz`; use together with `--rfam_clanin` instead of downloading.                                                  |
+| `--rfam_clanin`      |         | Local `Rfam.clanin` matching `--rfam_cm`.                                                                                                   |
+| `--cmscan_bins`      | `16`    | Number of length-balanced bins each genome is split into for parallel cmscan jobs.                                                          |
+
+### Rfam family sets
+
+Selection is by family name, so it works for any Rfam release. Model counts below are for Rfam 15.1.
+
+- `mirna` (default, 313 models): families whose name starts with `MIR`.
+- `plant` (632 models): miRNA, snoRNA, spliceosomal RNAs, plant SRP and U-RNAs, plastid RNAs, RNase MRP and telomerase RNA. This set includes 4 telomerase RNAs from non-plant organisms; they are kept so that the set reproduces an existing one.
+- `all`: every Rfam model. The pipeline prints a warning at start-up. On a genome of about 2 Gb this can take weeks.
+- `custom`: the families named in `--rfam_custom_list`. A name that is absent from the covariance models is a run-level error: the run stops before any cmscan and lists the missing names.
+
+### Rfam version and local files
+
+`--rfam_version` is a release label. A numeric version in a params file or config must be **quoted**, because Nextflow would read `14.10` as the number `14.1`, a different release:
+
+```yaml title="params.yaml"
+rfam_version: "14.10"
+```
+
+An unquoted number in a params or config file stops the run. On the command line `--rfam_version 15.1` works, but a value whose number form loses digits (such as `14.10`) stops the run; quote it or use a params file with a quoted string.
+
+To use local files, give both `--rfam_cm` and `--rfam_clanin`, or neither. With local files the recorded `rfam_version` is `unspecified`; the md5 of the covariance models in `pipeline_info/rfam/rfam_info.tsv` identifies the release.
+
+### Run time and `--cmscan_bins`
+
+Each genome is split into at most `--cmscan_bins` bins of similar total length (the number of bins is `min(cmscan_bins, number of sequences)`). Sequences are never split, so the total wall time cannot be shorter than the time cmscan needs for the longest sequence, however many bins or cores are available. cmscan does not scale with threads, so each bin runs as its own job with `--cpu 1`. The `CMSCAN_BIN` time limit is 168 h.
+
 ## Running the pipeline
 
 The typical command for running the pipeline is as follows:

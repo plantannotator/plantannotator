@@ -14,6 +14,24 @@
 
 > Ewels P, Magnusson M, Lundin S, Käller M. MultiQC: summarize analysis results for multiple tools and samples in a single report. Bioinformatics. 2016 Oct 1;32(19):3047-8. doi: 10.1093/bioinformatics/btw354. Epub 2016 Jun 16. PubMed PMID: 27312411; PubMed Central PMCID: PMC5039924.
 
+- [Infernal](https://pubmed.ncbi.nlm.nih.gov/24008419/)
+
+  > Nawrocki EP, Eddy SR. Infernal 1.1: 100-fold faster RNA homology searches. Bioinformatics. 2013 Nov 15;29(22):2933-5. doi: 10.1093/bioinformatics/btt509. PubMed PMID: 24008419.
+
+- [Rfam](https://pubmed.ncbi.nlm.nih.gov/39526405/)
+
+  > Ontiveros-Palacios N, Cooke E, Nawrocki EP, Triebel S, Marz M, Rivas E, Griffiths-Jones S, Petrov AI, Bateman A, Sweeney B. Rfam 15: RNA families database in 2025. Nucleic Acids Res. 2025 Jan 6;53(D1):D258-D267. doi: 10.1093/nar/gkae1023. PubMed PMID: 39526405.
+
+  > Kalvari I, Nawrocki EP, Ontiveros-Palacios N, Argasinska J, Lamkiewicz K, Marz M, Griffiths-Jones S, Toffano-Nioche C, Gautheret D, Weinberg Z, Rivas E, Eddy SR, Finn R, Bateman A, Petrov AI. Rfam 14: expanded coverage of metagenomic, viral and microRNA families. Nucleic Acids Res. 2021 Jan 8;49(D1):D192-D200. doi: 10.1093/nar/gkaa1047. PubMed PMID: 33211869.
+
+- [tRNAscan-SE](https://pubmed.ncbi.nlm.nih.gov/34417604/)
+
+  > Chan PP, Lin BY, Mak AJ, Lowe TM. tRNAscan-SE 2.0: improved detection and functional classification of transfer RNA genes. Nucleic Acids Res. 2021 Sep 20;49(17):9077-9096. doi: 10.1093/nar/gkab688. PubMed PMID: 34417604.
+
+- [barrnap](https://github.com/tseemann/barrnap)
+
+  > Seemann T. barrnap: BAsic Rapid Ribosomal RNA Predictor. GitHub: https://github.com/tseemann/barrnap
+
 ## Software packaging/containerisation tools
 
 - [Anaconda](https://anaconda.com)

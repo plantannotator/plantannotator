@@ -24,7 +24,9 @@
 
 <!-- TODO nf-core: Include a figure that guides the user through the major workflow steps. Many nf-core
      workflows use the "tube map" design for that. See https://nf-co.re/docs/community/brand/workflow-schematics#examples for examples.   -->
-<!-- TODO nf-core: Fill in short bullet-pointed list of the default steps in the pipeline -->1. Aggregate software versions and run summary ([`MultiQC`](http://multiqc.info/))
+<!-- TODO nf-core: Fill in short bullet-pointed list of the default steps in the pipeline -->1. Non-coding RNA annotation: Rfam families with [`Infernal`](http://eddylab.org/infernal/) cmscan (miRNA set by default), tRNAs with [`tRNAscan-SE`](https://github.com/UCSC-LoweLab/tRNAscan-SE), rRNAs with [`barrnap`](https://github.com/tseemann/barrnap)
+
+2. Aggregate software versions and run summary ([`MultiQC`](http://multiqc.info/))
 
 ## Usage
 

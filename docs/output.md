@@ -12,8 +12,30 @@ The directories listed below will be created in the results directory after the 
 
 The pipeline is built using [Nextflow](https://www.nextflow.io/) and processes data using the following steps:
 
+- [ncRNA annotation](#ncrna-annotation) - Rfam (Infernal cmscan), tRNAscan-SE and barrnap annotation of every genome
 - [MultiQC](#multiqc) - Aggregate report describing results and QC from the whole pipeline
 - [Pipeline information](#pipeline-information) - Report metrics generated during the workflow execution
+
+### ncRNA annotation
+
+<details markdown="1">
+<summary>Output files</summary>
+
+- `<id>/annotation/ncrna/`
+  - `<id>.cmscan.tbl.gz`: complete cmscan `--tblout` table (`--fmt 2`) of all bins merged in bin order.
+  - `<id>.rfam.gff3`: all Rfam hits kept after filtering, as GFF3.
+  - `<id>.miRNA.gff3`: the miRNA subset of `<id>.rfam.gff3`.
+  - `<id>.tRNA.gff3`, `<id>.tRNA.stats`: tRNAscan-SE (run with `-E`) hits and statistics.
+  - `<id>.rRNA.gff3`: barrnap (`--kingdom euk`) rRNA predictions.
+- `pipeline_info/rfam/`
+  - `rfam_info.tsv`: Rfam version label, source (`download` or `user`), md5 of the covariance models and clan file, `--rfam_set`, number of models and md5 of the model list.
+  - `models.txt`: the Rfam families that were scanned.
+
+</details>
+
+cmscan is run with `--cut_ga --rfam --nohmmonly --fmt 2 --clanin <clan file> -Z <genome size in Mb> --cpu 1` and without `--oclan`. `--clanin` is left out when the selected families have no clan members (this has no effect on the hits). `-Z` is the total genome length in bp divided by 1e6, to 4 decimals; with `--cut_ga` it only changes the reported E-values, not which hits are kept.
+
+Hits are converted to GFF3 keeping only rows that are included (`inc` = `!`) and dropping rows that overlap a higher-scoring hit of the same clan (`olp` = `=`), as Rfam recommends. A genome without hits gets a file that contains only `##gff-version 3`; this is not an error. If a tool crashes, the genome FAILs with `missing:ncrna_rfam`, `missing:trna` or `missing:rrna`.
 
 ### MultiQC
 
