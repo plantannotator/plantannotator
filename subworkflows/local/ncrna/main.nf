@@ -7,7 +7,8 @@
 //   per genome:       SPLIT_FASTA_BINS (length-balanced bins, sequences never cut, -Z = genome Mb)
 //                     -> one CMSCAN_BIN per bin -> CMSCAN_MERGE (bins in bin-number order)
 //                     -> <id>.cmscan.tbl.gz, <id>.rfam.gff3, <id>.miRNA.gff3
-//                     TRNASCANSE -> <id>.tRNA.gff3, <id>.tRNA.stats
+//                     TRNASCANSE -> <id>.tRNA.stats; TRNA_GFF3 -> <id>.tRNA.gff3 (header added
+//                     when tRNAscan-SE wrote a 0-byte file: zero tRNAs)
 //                     BARRNAP_EUK -> <id>.rRNA.gff3
 //
 // Input is the plain FASTA of gate-passed samples only. The per-genome processes run under
@@ -24,6 +25,7 @@ include { CMSCAN_BIN       } from '../../../modules/local/cmscan_bin/main'
 include { CMSCAN_MERGE     } from '../../../modules/local/cmscan_merge/main'
 include { TRNASCANSE       } from '../../../modules/nf-core/trnascanse/main'
 include { BARRNAP_EUK      } from '../../../modules/local/barrnap_euk/main'
+include { TRNA_GFF3        } from '../../../modules/local/trna_gff3/main'
 
 workflow NCRNA {
 
@@ -97,6 +99,8 @@ workflow NCRNA {
     // tRNA and rRNA on the whole genome
     //
     TRNASCANSE(ch_genome, true, false, true, false)   // write_stats, write_fasta, write_gff, write_bed
+    TRNA_GFF3(TRNASCANSE.out.gff)
+    ch_versions = ch_versions.mix(TRNA_GFF3.out.versions.first())
 
     BARRNAP_EUK(ch_genome)
     ch_versions = ch_versions.mix(BARRNAP_EUK.out.versions.first())
@@ -105,7 +109,7 @@ workflow NCRNA {
     rfam_gff   = CMSCAN_MERGE.out.gff        // channel: [ val(meta), path(<id>.rfam.gff3) ]
     mirna_gff  = CMSCAN_MERGE.out.mirna_gff  // channel: [ val(meta), path(<id>.miRNA.gff3) ]
     cmscan_tbl = CMSCAN_MERGE.out.tbl        // channel: [ val(meta), path(<id>.cmscan.tbl.gz) ]
-    trna_gff   = TRNASCANSE.out.gff          // channel: [ val(meta), path(<id>.gff) ]
+    trna_gff   = TRNA_GFF3.out.gff           // channel: [ val(meta), path(<id>.tRNA.gff3) ]
     trna_stats = TRNASCANSE.out.stats        // channel: [ val(meta), path(<id>.stats) ]
     rrna_gff   = BARRNAP_EUK.out.gff         // channel: [ val(meta), path(<id>.rRNA.gff3) ]
     rfam_info  = RFAM_PREPARE.out.info       // channel: path(rfam_info.tsv)

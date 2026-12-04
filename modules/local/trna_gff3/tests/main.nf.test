@@ -1,0 +1,55 @@
+nextflow_process {
+
+    name "Test Process TRNA_GFF3"
+    script "../main.nf"
+    process "TRNA_GFF3"
+
+    tag "modules"
+    tag "modules_local"
+    tag "trna_gff3"
+
+    test("0-byte tRNAscan-SE gff (no tRNA) -> exactly the GFF3 header") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'none' ], file("${projectDir}/tests/fixtures/ncrna/trna_gff3/empty.gff") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            def out = path(process.out.gff[0][1])
+            assert out.fileName.toString() == 'none.tRNA.gff3'
+            assert out.text == '##gff-version 3\n'
+        }
+    }
+
+    test("gff that already has the header -> copied byte for byte") {
+        when {
+            process {
+                """
+                input[0] = [ [ id:'hits' ], file("${projectDir}/tests/fixtures/ncrna/trna_gff3/hits.gff") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out.gff[0][1]).text == new File("${projectDir}/tests/fixtures/ncrna/trna_gff3/hits.gff").text
+        }
+    }
+
+    test("stub") {
+        options "-stub"
+        when {
+            process {
+                """
+                input[0] = [ [ id:'stub' ], file("${projectDir}/tests/fixtures/ncrna/trna_gff3/empty.gff") ]
+                """
+            }
+        }
+        then {
+            assert process.success
+            assert path(process.out.gff[0][1]).text == '##gff-version 3\n'
+        }
+    }
+}

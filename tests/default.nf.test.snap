@@ -86,6 +86,9 @@
                 "TRNASCANSE": {
                     "tRNAscan-SE": "2.0.13"
                 },
+                "TRNA_GFF3": {
+                    "python": "3.12.12"
+                },
                 "Workflow": {
                     "plantannotator/plantannotator": "v1.0.0dev"
                 }
@@ -177,7 +180,7 @@
                 "test_genome.protein.longest.faa:md5,9c6f0395735aa867458c21c69d9e958a"
             ]
         ],
-        "timestamp": "2026-12-04T14:10:29.802675332",
+        "timestamp": "2026-12-04T15:58:31.768811975",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "25.10.4"

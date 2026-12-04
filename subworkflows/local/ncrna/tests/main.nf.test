@@ -59,6 +59,8 @@ nextflow_workflow {
                   assert r[0] == 'unspecified' && r[1] == 'user' && r[4] == 'plant' && r[5] == '6' },
                 // the 1.5 Mb test region cut into 5 segments: tRNAs present, the seqids are first tokens
                 { def trna = path(workflow.out.trna_gff[0][1]).readLines().findAll { !it.startsWith('#') && it.trim() }.collect { it.split('\t') }
+                  assert path(workflow.out.trna_gff[0][1]).readLines()[0] == '##gff-version 3'
+                  assert path(workflow.out.trna_gff[0][1]).fileName.toString() == 'multi.tRNA.gff3'
                   assert trna.count { it[2] == 'tRNA' } > 0
                   assert trna.every { it[0] ==~ /seg[1-5]/ } },
                 { assert path(workflow.out.trna_stats[0][1]).exists() },
@@ -103,6 +105,10 @@ nextflow_workflow {
                 { assert path(byId(workflow.out.mirna_gff).good).readLines() == ['##gff-version 3'] },
                 { assert path(tbl.good).linesGzip.findAll { !it.startsWith('#') } == [] },
                 { assert byId(workflow.out.trna_gff).keySet() == ['multi', 'good'] as Set },
+                // every GFF3 starts with the header; good.fa has no tRNA (tRNAscan-SE writes 0 bytes)
+                { assert path(byId(workflow.out.trna_gff).good).text == '##gff-version 3\n' },
+                { for (ch in [workflow.out.rfam_gff, workflow.out.mirna_gff, workflow.out.trna_gff, workflow.out.rrna_gff]) {
+                      for (e in ch) { assert path(e[1]).readLines()[0] == '##gff-version 3' } } },
                 { assert byId(workflow.out.rrna_gff).keySet() == ['multi', 'good'] as Set }
             )
         }

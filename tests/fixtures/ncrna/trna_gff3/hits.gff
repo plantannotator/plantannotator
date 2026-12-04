@@ -1,0 +1,2 @@
+##gff-version 3
+seg1	tRNAscan-SE	tRNA	10	82	70.1	+	.	ID=seg1.trna1;Name=seg1.tRNA1-LysCTT;

@@ -167,6 +167,27 @@ nextflow_pipeline {
         }
     }
 
+    test("an unquoted number for rfam_version outside the command line (params/config file) stops at startup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                def fix = "${projectDir}/tests/fixtures/pipeline"
+                def sheet = new File("${outputDir}/samplesheet_good.csv")
+                sheet.parentFile.mkdirs()
+                sheet.text = "id,fasta,gff,protein\ngood,${fix}/good.fa,${fix}/good.gff3,\n"
+                input = sheet.absolutePath
+                // a number, as an unquoted `rfam_version: 14.10` in a YAML params file gives (there it is
+                // already 14.1; nf-test passes a Groovy decimal, so the message shows 14.10)
+                rfam_version = 14.10
+            }
+        }
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).any { it.contains('`rfam_version` is the number 14.1') && it.contains('not a string') }
+            assert workflow.trace.tasks().size() == 0
+        }
+    }
+
     test("--rfam_set all warns at startup and scans every model of the CM") {
         when {
             params {

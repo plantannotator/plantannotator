@@ -75,8 +75,11 @@ nextflow_pipeline {
             for (f in ['cmscan.tbl.gz', 'rfam.gff3', 'miRNA.gff3', 'tRNA.gff3', 'tRNA.stats', 'rRNA.gff3']) {
                 assert path("$outputDir/good/annotation/ncrna/good.${f}").exists()
             }
-            // the synthetic genome has no hits: header-only GFF3, not a failure
-            assert path("$outputDir/good/annotation/ncrna/good.rfam.gff3").readLines() == ['##gff-version 3']
+            // the synthetic genome has no hits: header-only GFF3 (also tRNA: tRNAscan-SE itself writes
+            // 0 bytes there), not a failure
+            for (f in ['rfam.gff3', 'miRNA.gff3', 'tRNA.gff3', 'rRNA.gff3']) {
+                assert path("$outputDir/good/annotation/ncrna/good.${f}").text == '##gff-version 3\n'
+            }
             assert path("$outputDir/pipeline_info/rfam/rfam_info.tsv").exists()
             // intermediates are not published
             assert !path("$outputDir/split").exists() && !path("$outputDir/cmscan").exists() && !path("$outputDir/rfam").exists()
@@ -108,10 +111,14 @@ nextflow_pipeline {
             // the crashed sample keeps its other outputs (tRNA, rRNA, sequences); only Rfam is missing
             def nc = "$outputDir/ncrna_crash/annotation/ncrna"
             assert !path("${nc}/ncrna_crash.rfam.gff3").exists() && !path("${nc}/ncrna_crash.cmscan.tbl.gz").exists()
-            assert path("${nc}/ncrna_crash.tRNA.gff3").exists() && path("${nc}/ncrna_crash.rRNA.gff3").exists()
+            assert path("${nc}/ncrna_crash.tRNA.gff3").readLines()[0] == '##gff-version 3'
+            assert path("${nc}/ncrna_crash.rRNA.gff3").readLines()[0] == '##gff-version 3'
             assert path("$outputDir/ncrna_crash/sequences/ncrna_crash.protein.annotation.faa").exists()
             for (f in ['cmscan.tbl.gz', 'rfam.gff3', 'miRNA.gff3', 'tRNA.gff3', 'tRNA.stats', 'rRNA.gff3']) {
                 assert path("$outputDir/good/annotation/ncrna/good.${f}").exists()
+            }
+            for (f in ['rfam.gff3', 'miRNA.gff3', 'tRNA.gff3', 'rRNA.gff3']) {
+                assert path("$outputDir/good/annotation/ncrna/good.${f}").text == '##gff-version 3\n'
             }
         }
     }

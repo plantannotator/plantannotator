@@ -52,6 +52,9 @@ nextflow_pipeline {
                          ["id\tstatus\tfailed_checks\twarned_checks", "test_genome\tPASS\t-\t-"] },
                 { def gffRows = { String f -> path(f).readLines().findAll { !it.startsWith('#') && it.trim() }.collect { it.split('\t') } }
                   def nc = "${params.outdir}/test_genome/annotation/ncrna"
+                  for (f in ['rfam', 'miRNA', 'tRNA', 'rRNA']) {
+                      assert path("${nc}/test_genome.${f}.gff3").readLines()[0] == '##gff-version 3'
+                  }
                   def mir = gffRows("${nc}/test_genome.miRNA.gff3")
                   assert mir.collect { it[8].find(/Name=[^;]+/) }.sort() == ['Name=MIR166', 'Name=MIR5635']
                   assert gffRows("${nc}/test_genome.rfam.gff3").size() == 2
