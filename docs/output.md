@@ -35,7 +35,7 @@ The pipeline is built using [Nextflow](https://www.nextflow.io/) and processes d
 
 cmscan is run with `--cut_ga --rfam --nohmmonly --fmt 2 --clanin <clan file> -Z <genome size in Mb> --cpu 1` and without `--oclan`. `--clanin` is left out when the selected families have no clan members (this has no effect on the hits). `-Z` is the total genome length in bp divided by 1e6, to 4 decimals; with `--cut_ga` it only changes the reported E-values, not which hits are kept.
 
-Hits are converted to GFF3 keeping only rows that are included (`inc` = `!`) and dropping rows that overlap a higher-scoring hit of the same clan (`olp` = `=`), as Rfam recommends. A genome without hits gets a file that contains only `##gff-version 3`; this is not an error. If a tool crashes, the genome FAILs with `missing:ncrna_rfam`, `missing:trna` or `missing:rrna`.
+Hits are converted to GFF3 keeping only rows that are included (`inc` = `!`) and dropping rows that overlap a higher-scoring hit of any family (`olp` = `=`; without `--oclan` cmscan does not restrict this to the same clan), as Rfam recommends. A genome without hits gets a file that contains only `##gff-version 3`; this is not an error. If a tool crashes, the genome FAILs with `missing:ncrna_rfam`, `missing:trna` or `missing:rrna`.
 
 ### MultiQC
 

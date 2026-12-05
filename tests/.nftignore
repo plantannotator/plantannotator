@@ -10,5 +10,4 @@ multiqc/multiqc_report.html
 pipeline_info/*.{html,json,txt,yml}
 */qc/*.busco_*.short_summary.{json,txt}
 */qc/*.compleasm.full_table_busco_format.tsv
-*/annotation/ncrna/*.cmscan.tbl.gz
 */annotation/ncrna/*.tRNA.stats

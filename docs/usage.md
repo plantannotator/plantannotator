@@ -67,7 +67,7 @@ Selection is by family name, so it works for any Rfam release. Model counts belo
 
 - `mirna` (default, 313 models): families whose name starts with `MIR`.
 - `plant` (632 models): miRNA, snoRNA, spliceosomal RNAs, plant SRP and U-RNAs, plastid RNAs, RNase MRP and telomerase RNA. This set includes 4 telomerase RNAs from non-plant organisms; they are kept so that the set reproduces an existing one.
-- `all`: every Rfam model. The pipeline prints a warning at start-up. On a genome of about 2 Gb this can take weeks.
+- `all`: every Rfam model. The pipeline prints a warning at start-up. On a genome of about 2 Gb this can take weeks. It cannot finish within the 168 h per-bin limit of `CMSCAN_BIN` when the longest sequence is longer than roughly 400 Mb, because sequences are never split.
 - `custom`: the families named in `--rfam_custom_list`. A name that is absent from the covariance models is a run-level error: the run stops before any cmscan and lists the missing names.
 
 ### Rfam version and local files
@@ -78,7 +78,7 @@ Selection is by family name, so it works for any Rfam release. Model counts belo
 rfam_version: "14.10"
 ```
 
-An unquoted number in a params or config file stops the run. On the command line `--rfam_version 15.1` works, but a value whose number form loses digits (such as `14.10`) stops the run; quote it or use a params file with a quoted string.
+An unquoted number in a params or config file stops the run. On the command line `--rfam_version 15.1` works, but a value whose number form loses digits (such as `14.10`) stops the run. Quoting it on the command line does not help, because the shell strips the quotes; use a params file with a quoted string.
 
 To use local files, give both `--rfam_cm` and `--rfam_clanin`, or neither. With local files the recorded `rfam_version` is `unspecified`; the md5 of the covariance models in `pipeline_info/rfam/rfam_info.tsv` identifies the release.
 

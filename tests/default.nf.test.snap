@@ -160,6 +160,7 @@
                 "models.txt:md5,ad79ba00a7a50fbd8370ca938182cd90",
                 "rfam_info.tsv:md5,38ea68c663706e58991b896019c201fc",
                 "sample_status.tsv:md5,81a4fb9612c387a2ee72d73fc9c3fe8f",
+                "test_genome.cmscan.tbl.gz:md5,1487e1f88f719169205c1a1e29f6d9fe",
                 "test_genome.miRNA.gff3:md5,eabb985beda2d1ec5fbe29b446f759b9",
                 "test_genome.rRNA.gff3:md5,df19e1b84ba6f691d20c72b397c88abf",
                 "test_genome.rfam.gff3:md5,eabb985beda2d1ec5fbe29b446f759b9",
@@ -180,7 +181,7 @@
                 "test_genome.protein.longest.faa:md5,9c6f0395735aa867458c21c69d9e958a"
             ]
         ],
-        "timestamp": "2026-12-04T15:58:31.768811975",
+        "timestamp": "2026-12-05T14:09:53.835620499",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "25.10.4"

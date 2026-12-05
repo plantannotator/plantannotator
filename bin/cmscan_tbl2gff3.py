@@ -4,7 +4,7 @@
 fmt 2 columns (0-based): 1 CM name, 2 CM accession, 3 target sequence name,
 5 clan, 9 seq from, 10 seq to, 11 strand, 16 score, 17 E-value, 18 inc,
 19 olp, 28+ description. Kept: inc == "!" and olp != "=" (hit overlapping a
-higher-scoring hit). Feature IDs are assigned after sorting.
+higher-scoring hit of any family; no --oclan). Feature IDs are assigned after sorting.
 """
 import argparse
 import sys

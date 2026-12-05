@@ -77,7 +77,10 @@ nextflow_process {
             ].sort()
             def mir = path(process.out.mirna_gff[0][1]).readLines().findAll { !it.startsWith('#') }.collect { it.split('\t') }
             assert mir.collect(key).sort() == ['seg2:69851-69996:-:Name=MIR166', 'seg4:123940-124121:+:Name=MIR5635']
-            assert path(process.out.tbl[0][1]).linesGzip.last() == '# [ok]'
+            def tl = path(process.out.tbl[0][1]).linesGzip
+            assert tl.last() == '# [ok]'
+            assert !tl.any { it.startsWith('# Current dir:') || it.startsWith('# Date:') }
+            assert tl.count { it.startsWith('# Query file:') } == 1 && tl.any { it ==~ /# Query file: +multi \(1 bins merged\)/ }
         }
     }
 

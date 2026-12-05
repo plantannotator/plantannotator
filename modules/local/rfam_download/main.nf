@@ -26,8 +26,8 @@ process RFAM_DOWNLOAD {
     }
     def base = "https://ftp.ebi.ac.uk/pub/databases/Rfam/${version}"
     """
-    curl -fsSL --retry 5 --retry-delay 10 ${args} -o Rfam.cm.gz ${base}/Rfam.cm.gz
-    curl -fsSL --retry 5 --retry-delay 10 ${args} -o Rfam.clanin ${base}/Rfam.clanin
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 ${args} -o Rfam.cm.gz ${base}/Rfam.cm.gz
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 ${args} -o Rfam.clanin ${base}/Rfam.clanin
     gzip -t Rfam.cm.gz
 
     cat <<-END_VERSIONS > versions.yml
